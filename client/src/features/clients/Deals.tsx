@@ -869,7 +869,7 @@ function LoseDialog({
           )}
         </div>
 
-        <Field label="Note" hint="Optional. Kept with the deal." error={sending.errorFor('note')}>
+        <Field label="Note (optional)" hint="Kept with the deal." error={sending.errorFor('note')}>
           {({ id, describedBy }) => (
             <textarea
               id={id}
@@ -1195,7 +1195,11 @@ function DealDialog({
         ) : null}
 
         <div className="clients-field-row is-money">
-          <Field label="Value" error={sending.errorFor('value')}>
+          <Field
+            label="Value"
+            hint="Numbers only, without commas."
+            error={sending.errorFor('value')}
+          >
             {({ id, describedBy }) => (
               <span className="clients-deal-money">
                 <select
@@ -1213,7 +1217,6 @@ function DealDialog({
                   id={id}
                   inputMode="decimal"
                   value={amount}
-                  placeholder="125000"
                   autoComplete="off"
                   aria-describedby={describedBy}
                   disabled={sending.busy}
@@ -1225,7 +1228,11 @@ function DealDialog({
             )}
           </Field>
 
-          <Field label="Chance of closing" error={sending.errorFor('probability')}>
+          <Field
+            label="Chance of closing"
+            hint="A whole number from 0 to 100."
+            error={sending.errorFor('probability')}
+          >
             {({ id, describedBy }) => (
               <span className="clients-deal-percent">
                 <input
@@ -1235,7 +1242,6 @@ function DealDialog({
                   max={100}
                   step={1}
                   value={probability}
-                  placeholder="0–100"
                   aria-describedby={describedBy}
                   disabled={sending.busy}
                   onChange={(event) => {

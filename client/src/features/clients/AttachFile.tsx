@@ -48,11 +48,7 @@ export function AttachFileDialog({
   return (
     <Dialog
       title="Attach a file"
-      intro={
-        target.kind === 'DEAL'
-          ? 'PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB.'
-          : `To ${target.what}. PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB.`
-      }
+      intro={target.kind === 'DEAL' ? undefined : `To ${target.what}.`}
       onClose={onClose}
     >
       <form
@@ -90,7 +86,11 @@ export function AttachFileDialog({
           </Field>
         ) : null}
 
-        <Field label="File" error={sending.errorFor('file') ?? sending.errorFor('filename')}>
+        <Field
+          label="File"
+          hint="PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB."
+          error={sending.errorFor('file') ?? sending.errorFor('filename')}
+        >
           {({ id, describedBy }) => (
             <input
               id={id}

@@ -233,10 +233,10 @@ export function clientsRoutes({
  * `clientsPolicy` through the service.
  */
 function meetingReportRoutes(routes: Router, reports: MeetingReportService): void {
-  /** Their own reports, their draft if they have one, and the period a new one is offered. */
+  /** An associate's own reports and the period a new one is offered; a BD manager's shared ones. */
   routes.get(
     '/clients/meeting-reports',
-    answer(async (_request, response) => reports.mine(actorOf(response))),
+    answer(async (_request, response) => reports.list(actorOf(response))),
   );
 
   /** `{ from?, to? }`: a new draft for that period, either day left out being the one offered. */

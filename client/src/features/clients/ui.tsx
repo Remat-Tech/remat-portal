@@ -100,33 +100,48 @@ export function Dialog({
   );
 }
 
-/** A labelled field, its hint, and the server's sentence when it is about this field. */
+/**
+ * A labelled field, and the server's sentence when it is about this field. Any instruction is
+ * behind an info icon beside the label, never in or under the box (the user, 8 December 2026).
+ */
 export function Field({
   label,
   hint,
+  consequence,
   error,
   children,
 }: {
   label: string;
+  /** How to fill it in, behind the info icon. */
   hint?: string;
+  /** What follows from what is in it now, which is always shown. */
+  consequence?: string;
   error?: string;
   children: (ids: { id: string; describedBy: string | undefined }) => ReactNode;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const consequenceId = `${id}-consequence`;
   const errorId = `${id}-error`;
   const describedBy =
-    [hint === undefined ? null : hintId, error === undefined ? null : errorId]
+    [
+      hint === undefined ? null : hintId,
+      consequence === undefined ? null : consequenceId,
+      error === undefined ? null : errorId,
+    ]
       .filter((one) => one !== null)
       .join(' ') || undefined;
 
   return (
     <div className={`clients-field${error === undefined ? '' : ' has-error'}`}>
-      <label htmlFor={id}>{label}</label>
+      <div className="clients-field-head">
+        <label htmlFor={id}>{label}</label>
+        {hint === undefined ? null : <InfoTip id={hintId} about={label} text={hint} />}
+      </div>
       {children({ id, describedBy })}
-      {hint === undefined ? null : (
-        <p id={hintId} className="clients-field-hint">
-          {hint}
+      {consequence === undefined ? null : (
+        <p id={consequenceId} className="clients-field-hint">
+          {consequence}
         </p>
       )}
       {error === undefined ? null : (
@@ -143,16 +158,27 @@ export function Field({
  * phone has no hover. A screen reader is given the text as the button's description, so it is
  * read whether or not it is shown. Escape, or a tap elsewhere, puts it away.
  */
-export function InfoTip({ text }: { text: string }) {
+export function InfoTip({
+  text,
+  about = 'this page',
+  id,
+}: {
+  text: string;
+  /** What it is about, for a screen reader: a field's label. */
+  about?: string;
+  /** The text's own id, where a field is described by it too. */
+  id?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const tipId = useId();
+  const ownId = useId();
+  const tipId = id ?? ownId;
 
   return (
     <span className={`clients-info${open ? ' is-open' : ''}`}>
       <button
         type="button"
         className="clients-info-button"
-        aria-label="About this page"
+        aria-label={`About ${about}`}
         aria-describedby={tipId}
         aria-expanded={open}
         onClick={() => {
@@ -162,7 +188,9 @@ export function InfoTip({ text }: { text: string }) {
           setOpen(false);
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          if (event.key === 'Escape' && open) {
+            /* The tip alone, not the dialog it is in. */
+            event.preventDefault();
             setOpen(false);
           }
         }}

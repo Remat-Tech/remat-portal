@@ -3,8 +3,8 @@ import {
   draftMeetingReport,
   isNotSignedIn,
   type MeetingReport,
-  myMeetingReports,
-  type MyMeetingReports,
+  meetingReports,
+  type MeetingReportsList,
   type ReportPeriod,
 } from '../../api';
 import { moment, period } from '../../format';
@@ -12,24 +12,24 @@ import { Notice, type Problem, problemFrom } from '../../problem';
 import { Dialog, DialogFoot, Field, useSending } from './ui';
 
 /**
- * My reports, on My pipeline: what I bring to my meeting with a BD manager. #291, Clients SRS CLI
- * 79 to CLI 82.
+ * Meeting reports, on Reports: an associate's own, which they bring to their meeting with a BD
+ * manager. #291, Clients SRS CLI 79 to CLI 82.
  *
  * Each covers a period. A new one is offered the days since the period of the one shared last, or
  * since my clients role began, up to today, and either day may be changed. One draft at a time:
  * while there is one, the button opens it instead. Each report opens on its own page.
  *
- * A BD manager also gets everybody else's shared reports, under their own (#291).
+ * A BD manager writes none, and gets the shared ones instead (the user, 8 December 2026).
  */
 export function MeetingReports({ onSignedOut }: { onSignedOut: () => void }) {
-  const [mine, setMine] = useState<MyMeetingReports | undefined>(undefined);
+  const [list, setList] = useState<MeetingReportsList | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [drafting, setDrafting] = useState(false);
 
   const load = useCallback(() => {
-    myMeetingReports()
+    meetingReports()
       .then((found) => {
-        setMine(found);
+        setList(found);
         setProblem(undefined);
       })
       .catch((error: unknown) => {
@@ -43,64 +43,72 @@ export function MeetingReports({ onSignedOut }: { onSignedOut: () => void }) {
 
   useEffect(load, [load]);
 
+  const mine = list?.mine ?? null;
+  const shared = list?.shared ?? null;
+
   return (
     <>
-      <section className="clients-panel clients-reports" aria-labelledby="clients-reports-heading">
-        <header className="clients-panel-head">
-          <div>
-            <h3 id="clients-reports-heading">My reports</h3>
-            <p className="muted">For your meeting with a BD manager.</p>
-          </div>
-          {mine === undefined ? null : mine.draftId !== null ? (
-            <a className="button-link primary" href={`#/clients/report/${mine.draftId}`}>
-              Open your draft
-            </a>
+      {problem === undefined ? null : <Notice problem={problem} onRetry={load} />}
+
+      {mine === null ? null : (
+        <section
+          className="clients-panel clients-reports"
+          aria-labelledby="clients-reports-heading"
+        >
+          <header className="clients-panel-head">
+            <div>
+              <h3 id="clients-reports-heading">My reports</h3>
+              <p className="muted">For your meeting with a BD manager.</p>
+            </div>
+            {mine.draftId !== null ? (
+              <a className="button-link primary" href={`#/clients/report/${mine.draftId}`}>
+                Open your draft
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setDrafting(true);
+                }}
+              >
+                New report
+              </button>
+            )}
+          </header>
+
+          {mine.reports.length === 0 ? (
+            <p className="muted clients-reports-none">
+              No reports yet. Start one before your next meeting.
+            </p>
           ) : (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setDrafting(true);
-              }}
-            >
-              New report
-            </button>
+            <ReportList reports={mine.reports} />
           )}
-        </header>
 
-        {problem === undefined ? null : <Notice problem={problem} onRetry={load} />}
+          {drafting ? (
+            <PeriodDialog
+              title="New report"
+              intro="The days it covers. It starts the day after your last shared report, or the day your role began."
+              initial={mine.nextPeriod}
+              latest={mine.nextPeriod.to}
+              doing="Starting…"
+              done="Start draft"
+              save={(period) =>
+                draftMeetingReport(period).then((report) => {
+                  window.location.hash = `#/clients/report/${report.id}`;
+                })
+              }
+              onClose={() => {
+                setDrafting(false);
+              }}
+              onSignedOut={onSignedOut}
+            />
+          ) : null}
+        </section>
+      )}
 
-        {mine === undefined ? null : mine.reports.length === 0 ? (
-          <p className="muted clients-reports-none">
-            No reports yet. Start one before your next meeting.
-          </p>
-        ) : (
-          <ReportList reports={mine.reports} />
-        )}
-
-        {drafting && mine !== undefined ? (
-          <PeriodDialog
-            title="New report"
-            intro="The days it covers. It starts the day after your last shared report, or the day your role began."
-            initial={mine.nextPeriod}
-            latest={mine.nextPeriod.to}
-            doing="Starting…"
-            done="Start draft"
-            save={(period) =>
-              draftMeetingReport(period).then((report) => {
-                window.location.hash = `#/clients/report/${report.id}`;
-              })
-            }
-            onClose={() => {
-              setDrafting(false);
-            }}
-            onSignedOut={onSignedOut}
-          />
-        ) : null}
-      </section>
-
-      {/* A BD manager's: everybody else's shared reports (the user, 25 November 2026). */}
-      {mine?.shared == null ? null : (
+      {/* A BD manager's: every shared report (the user, 25 November 2026). */}
+      {shared === null ? null : (
         <section
           className="clients-panel clients-reports"
           aria-labelledby="clients-shared-reports-heading"
@@ -111,10 +119,10 @@ export function MeetingReports({ onSignedOut }: { onSignedOut: () => void }) {
               <p className="muted">Shared with the BD managers, newest first.</p>
             </div>
           </header>
-          {mine.shared.length === 0 ? (
+          {shared.length === 0 ? (
             <p className="muted clients-reports-none">Nobody has shared a report yet.</p>
           ) : (
-            <ReportList reports={mine.shared} withAuthor />
+            <ReportList reports={shared} withAuthor />
           )}
         </section>
       )}

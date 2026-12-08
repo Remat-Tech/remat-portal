@@ -160,7 +160,11 @@ function NoteDialog({
           );
         }}
       >
-        <Field label="Heading" error={sending.errorFor('heading')}>
+        <Field
+          label="Heading"
+          hint="What the note is about, for example How they buy."
+          error={sending.errorFor('heading')}
+        >
           {({ id, describedBy }) => (
             <input
               id={id}
@@ -168,7 +172,6 @@ function NoteDialog({
               maxLength={120}
               autoFocus={!isArchived}
               autoComplete="off"
-              placeholder="How they buy"
               aria-describedby={describedBy}
               disabled={sending.busy || isArchived}
               onChange={(event) => {

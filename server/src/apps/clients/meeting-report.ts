@@ -36,16 +36,19 @@ export interface MeetingReport {
   discardedAt: Date | null;
 }
 
-/** Somebody's own reports, and what starting another would do. */
-export interface MyMeetingReports {
-  /** Their own, newest first, discarded ones left out. */
-  reports: MeetingReport[];
-  /** For a BD manager, everybody else's shared reports, newest shared first. Null for anybody else. */
+/** The meeting reports somebody has: an associate their own, a BD manager those shared. */
+export interface MeetingReportsList {
+  /** An associate's own, and what starting another would do. Null for a BD manager, who writes none. */
+  mine: {
+    /** Newest first, discarded ones left out. */
+    reports: MeetingReport[];
+    /** Their draft, which starting another opens instead, or null. */
+    draftId: string | null;
+    /** The period a new report is offered. */
+    nextPeriod: Period;
+  } | null;
+  /** For a BD manager, every shared report, newest shared first. Null for anybody else. */
   shared: MeetingReport[] | null;
-  /** Their draft, which starting another opens instead, or null. */
-  draftId: string | null;
-  /** The period a new report is offered. */
-  nextPeriod: Period;
 }
 
 /** A period that makes no sense, naming the field to fix. */

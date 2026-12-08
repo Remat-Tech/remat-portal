@@ -1928,6 +1928,40 @@ a.portal-app:hover {
   outline-offset: 1px;
 }
 
+/* A field's label and its info icon. The tip opens under them at the field's own width, so it is
+   never cut off by the dialog it is in; the icon takes no height, so boxes side by side line up. */
+.clients-field-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.clients-field-head .clients-info {
+  position: static;
+}
+
+.clients-field-head .clients-info-button {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.2rem 0;
+}
+
+.clients-field-head .clients-info-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.clients-field-head .clients-info-tip {
+  top: calc(100% + 0.3rem);
+  left: 0;
+  max-width: min(22rem, 100%);
+}
+
+.clients-field-head .clients-info-tip::before {
+  display: none;
+}
+
 .clients-field-hint {
   margin: 0;
   color: var(--ink-faint);
@@ -1960,6 +1994,16 @@ a.portal-app:hover {
 }
 
 /* ------------------------------------------------------------------- clients, #274 */
+
+/* A row in the directory opens a person. Past proposals' and roles' open nothing, only the links
+   and buttons in them do, so they do not look as though they would. */
+.clients .directory-table tbody tr {
+  cursor: default;
+}
+
+.clients .directory-table tbody tr:hover {
+  background: none;
+}
 
 .clients .directory-table td small {
   display: block;
@@ -3223,6 +3267,28 @@ button.clients-pill.is-missing:hover {
 .clients-step-when.is-today {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* Closing a step: outlined, with a tick, so it reads as a button and not as a step already done. */
+.clients-setup-buttons .clients-step-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.clients-step-done svg {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--accent);
+}
+
+.clients-step-done:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* Logging an activity, #280. Made for speed: the kind is one tap on a tile, days and the
@@ -10586,7 +10652,16 @@ button.linkish.file-name {
   font-size: 0.8125rem;
 }
 
-/* My reports, under My pipeline's deals. #291. */
+/* The reports tab: each list in a panel. A container, so a narrow one's rows become cards. #291. */
+.clients-reports-view {
+  container-type: inline-size;
+  margin-bottom: 1.5rem;
+}
+
+.clients-reports-view > .clients-reports:first-child {
+  margin-top: 0;
+}
+
 .clients-reports {
   margin-top: 1.5rem;
 }
@@ -10862,7 +10937,7 @@ button.linkish.file-name {
   outline-offset: 2px;
 }
 
-/* And then what: set off from the rest by a rule, as the last thing before saving. */
+/* What next: set off from the rest by a rule, as the last thing before saving. */
 .clients-log-then {
   display: grid;
   gap: 0.6rem;
@@ -10932,9 +11007,23 @@ button.linkish.file-name {
   gap: 1.25rem;
 }
 
+.clients-checklist > .muted {
+  margin: 0;
+}
+
+/* On a POC's page it is in a card, in line with the card's heading. */
+.clients-panel > .clients-checklist {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.clients-checklist-group + .clients-checklist-group {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
 .clients-checklist-group {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 
 .clients-checklist-group > header {
@@ -10946,7 +11035,9 @@ button.linkish.file-name {
 
 .clients-checklist-group h4 {
   margin: 0;
+  font-family: var(--face-text);
   font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .clients-checklist-group .tag.is-done {
@@ -10992,6 +11083,8 @@ button.linkish.file-name {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.4rem;
+  color: var(--ink);
+  font-size: 0.9375rem;
 }
 
 .clients-checklist-group li.is-ticked label {

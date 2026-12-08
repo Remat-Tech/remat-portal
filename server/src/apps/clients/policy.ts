@@ -146,9 +146,7 @@ export type Contribution =
   | 'addNextStep'
   | 'addDocument'
   /** #278. A note on a client, with a heading. */
-  | 'addNote'
-  /** #291. A meeting report of one's own, BD managers included (the user, 25 November 2026). */
-  | 'draftMeetingReport';
+  | 'addNote';
 
 /** What may be moved to another person, which is a BD manager's alone (CLI 92). */
 export type Reassignable = 'client' | 'deal' | 'poc';
@@ -459,6 +457,26 @@ export const clientsPolicy = {
       null,
       'Products, checklists and reasons are kept by a BD manager. ' + ASK_A_BD_MANAGER,
     );
+  },
+
+  /**
+   * Starting a meeting report: an associate's, for their meeting with a BD manager (CLI 79). Not a
+   * BD manager's, who receives them and reports to the CEO (the user, 8 December 2026).
+   */
+  draftMeetingReport(actor: Actor, access: ClientsAccess): Decision {
+    if (!holdsARole(access)) {
+      return nothingToSee(actor, 'draftMeetingReport', null);
+    }
+
+    return isBdManager(access)
+      ? about.refuseOpenly(
+          actor,
+          'draftMeetingReport',
+          null,
+          'a BD manager, who receives meeting reports',
+          'Meeting reports are written by associates. A BD manager writes the report to the CEO.',
+        )
+      : about.allow(actor, 'draftMeetingReport');
   },
 
   /**

@@ -40,7 +40,7 @@ export function CeoReportPage({
   onSignedOut,
 }: {
   id: string;
-  /** Where "back" goes: My pipeline for a BD manager, the received list for the CEO. */
+  /** Where "back" goes: Reports for a BD manager, the received list for the CEO. */
   back: { href: string; label: string };
   onSignedOut: () => void;
 }) {
@@ -223,7 +223,7 @@ export function CeoReportPage({
               done="Discard"
               run={() =>
                 discardCeoReport(id).then(() => {
-                  window.location.hash = '#/clients';
+                  window.location.hash = '#/clients/reports';
                 })
               }
               onClose={close}

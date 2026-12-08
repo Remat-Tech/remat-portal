@@ -304,6 +304,21 @@ describe('meeting reports (CLI 79 to CLI 82)', () => {
   const draft: MeetingReportSubject = { id: '8', author: owner, status: 'DRAFT' };
   const shared: MeetingReportSubject = { ...draft, status: 'SHARED' };
 
+  /* The user, 8 December 2026: a BD manager receives these, and reports to the CEO. */
+  it('are started by an associate, and not a BD manager', () => {
+    expect(answers((actor, access) => clientsPolicy.draftMeetingReport(actor, access))).toEqual({
+      owner: 'allowed',
+      otherAssociate: 'allowed',
+      bdManager: 'refused openly',
+      ...SILENT_FOR_THE_ROLELESS,
+    });
+
+    /* Holding both roles is being a BD manager. */
+    const [actor] = cast.bdManager;
+    const both: ClientsAccess = { holds: ['ASSOCIATE', 'BD_MANAGER'] };
+    expect(answer(clientsPolicy.draftMeetingReport(actor, both))).toBe('refused openly');
+  });
+
   /* #291: to anybody else it is not there, so silently (the user, 25 November 2026). */
   it('a draft is read by its author alone, not even a BD manager', () => {
     expect(
@@ -482,6 +497,7 @@ describe('somebody with no clients role', () => {
       clientsPolicy.reopenNextStep(actor, access, deal),
       clientsPolicy.reassign(actor, access, 'deal', '1'),
       clientsPolicy.setUp(actor, access),
+      clientsPolicy.draftMeetingReport(actor, access),
       clientsPolicy.readMeetingReport(actor, access, { id: '1', author: owner, status: 'SHARED' }),
       clientsPolicy.writeMeetingReport(actor, access, { id: '1', author: owner, status: 'DRAFT' }),
       clientsPolicy.ceoReport(actor, access),

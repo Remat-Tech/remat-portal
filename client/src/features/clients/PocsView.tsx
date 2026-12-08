@@ -36,7 +36,7 @@ import { REVIEW_NAME } from './Activity';
 import { initialsOf } from './ClientView';
 import { Ladder, STAGE_NAME } from './Deals';
 import { ChecklistGroups } from './Checklist';
-import { Dialog, DialogFoot, Field, standingInWords, useSending } from './ui';
+import { Dialog, DialogFoot, Field, InfoTip, standingInWords, useSending } from './ui';
 
 /**
  * POCs. #285, Clients SRS CLI 32 to CLI 34, CLI 100, CLI 101.
@@ -1107,9 +1107,15 @@ function ReviewDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
           </Field>
 
           <div className="clients-field">
-            <span id={dmLabel} className="clients-field-label">
-              Was the senior decision maker there?
-            </span>
+            <div className="clients-field-head">
+              <span id={dmLabel} className="clients-field-label">
+                Was the senior decision maker there?
+              </span>
+              <InfoTip
+                about="the senior decision maker"
+                text="The CCO or COO at a bank, the CEO or MD at a brokerage."
+              />
+            </div>
             <div className="clients-choice" role="group" aria-labelledby={dmLabel}>
               {[
                 { value: true, label: 'Yes' },
@@ -1128,11 +1134,11 @@ function ReviewDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
                 </button>
               ))}
             </div>
-            <p className="clients-field-hint">
-              {dmAttended === false
-                ? 'It will not count, and is due again a week after this one.'
-                : 'The CCO or COO at a bank, the CEO or MD at a brokerage.'}
-            </p>
+            {dmAttended === false ? (
+              <p className="clients-field-hint">
+                It will not count, and is due again a week after this one.
+              </p>
+            ) : null}
             {sending.errorFor('dmAttended') === undefined ? null : (
               <p className="clients-field-error" role="alert">
                 {sending.errorFor('dmAttended')}
@@ -1141,14 +1147,13 @@ function ReviewDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
           </div>
         </div>
 
-        <Field label="With" error={sending.errorFor('withWhom')}>
+        <Field label="With" hint="Who was there." error={sending.errorFor('withWhom')}>
           {({ id, describedBy }) => (
             <input
               id={id}
               value={withWhom}
               maxLength={200}
               autoComplete="off"
-              placeholder="Who was there"
               aria-describedby={describedBy}
               disabled={sending.busy}
               onChange={(event) => {
@@ -1236,14 +1241,17 @@ function HealthDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
           )}
         </div>
 
-        <Field label="Note" error={sending.errorFor('note')}>
+        <Field
+          label="Note (optional)"
+          hint="Why it is going this way."
+          error={sending.errorFor('note')}
+        >
           {({ id, describedBy }) => (
             <textarea
               id={id}
               rows={3}
               value={note}
               maxLength={2000}
-              placeholder="Why, if there is something to say"
               aria-describedby={describedBy}
               disabled={sending.busy}
               onChange={(event) => {
@@ -1374,7 +1382,7 @@ function UsageDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
       >
         <Field
           label="On"
-          hint={
+          consequence={
             sameDay ? 'That day has a reading already; this one will count instead.' : undefined
           }
           error={sending.errorFor('measuredOn')}
@@ -1551,8 +1559,8 @@ function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
       >
         <div className="clients-field-row is-money">
           <Field
-            label="New value"
-            hint="Optional. Leave it blank to keep the deal's value; the old one is kept either way."
+            label="New value (optional)"
+            hint="Numbers only, without commas. Leave it blank to keep the deal's value; the old one is kept either way."
             error={sending.errorFor('value')}
           >
             {({ id, describedBy }) => (
@@ -1572,7 +1580,6 @@ function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
                   id={id}
                   inputMode="decimal"
                   value={amount}
-                  placeholder="125000"
                   autoComplete="off"
                   aria-describedby={describedBy}
                   disabled={sending.busy}

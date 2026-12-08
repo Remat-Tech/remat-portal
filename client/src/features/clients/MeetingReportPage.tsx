@@ -108,9 +108,9 @@ export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut
 
   return (
     <section className="clients-client clients-report">
-      <a className="clients-back" href="#/clients">
+      <a className="clients-back" href="#/clients/reports">
         <Icon name="back" />
-        My pipeline
+        Reports
       </a>
 
       {problem === undefined ? null : <Notice problem={problem} onRetry={load} />}
@@ -240,7 +240,7 @@ export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut
               done="Discard"
               run={() =>
                 discardMeetingReport(id).then(() => {
-                  window.location.hash = '#/clients';
+                  window.location.hash = '#/clients/reports';
                 })
               }
               onClose={() => {

@@ -81,7 +81,10 @@ async function mine(as: Asker): Promise<Mine> {
   const response = await app.send('GET', '/api/clients/meeting-reports', as);
   expect(response.status).toBe(200);
 
-  return (await response.json()) as Mine;
+  const { mine: own } = (await response.json()) as { mine: Mine | null };
+  expect(own).not.toBeNull();
+
+  return own!;
 }
 
 /** A report shared already, written straight to the table: sharing comes later in #291. */
@@ -98,7 +101,6 @@ describe('the period a new report is offered', () => {
   it('runs from the day their role began to today, for a first report', async () => {
     expect(await mine(associate)).toEqual({
       reports: [],
-      shared: null,
       draftId: null,
       nextPeriod: { from: ROLE_BEGAN, to: TODAY },
     });
@@ -211,10 +213,37 @@ describe('drafting a report', () => {
     );
   });
 
-  it('is open to a BD manager too, for a report of their own', async () => {
+  /* The user, 8 December 2026: they receive these, and report to the CEO. */
+  it('is not a BD manager’s, who has none of their own', async () => {
     const response = await app.send('POST', '/api/clients/meeting-reports', bdManager, {});
-    expect(response.status).toBe(201);
-    expect(((await response.json()) as Report).author.id).toBe(people.commercialDirector);
+    expect(response.status).toBe(403);
+
+    const listed = await app.send('GET', '/api/clients/meeting-reports', bdManager);
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({ mine: null, shared: [] });
+  });
+
+  it('stops when an associate becomes a BD manager, who still has those they shared', async () => {
+    await aSharedReport(people.officer, '2026-10-01', '2026-10-20', '2026-10-21T10:00:00Z');
+    expect((await app.send('POST', '/api/clients/meeting-reports', associate, {})).status).toBe(
+      201,
+    );
+    await new ClientsRoleRepository(db).grant(
+      people.officer,
+      'BD_MANAGER',
+      people.headOfHr,
+      'them',
+    );
+
+    /* Their shared one among the shared, and their unfinished draft in no list. */
+    const listed = await app.send('GET', '/api/clients/meeting-reports', associate);
+    expect(await listed.json()).toMatchObject({
+      mine: null,
+      shared: [{ author: { id: people.officer }, status: 'SHARED' }],
+    });
+    expect((await app.send('POST', '/api/clients/meeting-reports', associate, {})).status).toBe(
+      403,
+    );
   });
 
   it('is nobody without a role', async () => {
@@ -238,7 +267,8 @@ describe('reading a report', () => {
     await app.send('POST', '/api/clients/meeting-reports', associate, {});
 
     expect((await mine(colleague)).reports).toEqual([]);
-    expect((await mine(bdManager)).reports).toEqual([]);
+    const listed = await app.send('GET', '/api/clients/meeting-reports', bdManager);
+    expect(await listed.json()).toEqual({ mine: null, shared: [] });
   });
 
   it('answers 404 for a report there is not', async () => {
@@ -860,7 +890,8 @@ describe('sharing a report', () => {
     may: { change: boolean };
   }
 
-  interface Listed extends Mine {
+  interface Listed {
+    mine: Mine | null;
     shared: Report[] | null;
   }
 
@@ -976,11 +1007,19 @@ describe('sharing a report', () => {
     expect(toTheBdm.text_body).toContain(`http://portal.test/#/clients/report/${drafted.id}`);
   });
 
-  it('does not email a BD manager their own report', async () => {
-    const drafted = await draft(bdManager);
+  it('does not email its author, made a BD manager since they started it', async () => {
+    const drafted = await draft();
+    await new ClientsRoleRepository(db).grant(
+      people.officer,
+      'BD_MANAGER',
+      people.headOfHr,
+      'them',
+    );
 
-    expect((await share(drafted.id, bdManager)).status).toBe(200);
-    expect(await emails()).toEqual([]);
+    expect((await share(drafted.id)).status).toBe(200);
+    expect((await emails()).map((email) => email.recipient_employee_id)).toEqual([
+      people.commercialDirector,
+    ]);
   });
 
   it('is its author’s alone to do, and only to a draft', async () => {
@@ -1017,12 +1056,12 @@ describe('sharing a report', () => {
       { id: drafted.id, author: { id: people.officer }, status: 'SHARED' },
     ]);
     /* Shared reports are not the BD manager's own. */
-    expect((await listed(bdManager)).reports).toEqual([]);
+    expect((await listed(bdManager)).mine).toBeNull();
 
     expect(
       (await app.send('GET', `/api/clients/meeting-reports/${drafted.id}`, colleague)).status,
     ).toBe(404);
-    expect(await listed(colleague)).toMatchObject({ reports: [], shared: null });
+    expect(await listed(colleague)).toMatchObject({ mine: { reports: [] }, shared: null });
   });
 
   it('moves the period the next report is offered to the day after', async () => {
@@ -1032,8 +1071,8 @@ describe('sharing a report', () => {
     });
     await share(((await response.json()) as Report).id);
 
-    expect((await listed(associate)).nextPeriod).toEqual({ from: '2026-10-21', to: TODAY });
-    expect((await listed(associate)).reports).toMatchObject([{ status: 'SHARED' }]);
+    expect((await mine(associate)).nextPeriod).toEqual({ from: '2026-10-21', to: TODAY });
+    expect((await mine(associate)).reports).toMatchObject([{ status: 'SHARED' }]);
   });
 });
 
@@ -1058,20 +1097,21 @@ describe('who can see a report', () => {
 
   async function listedIds(as: Asker): Promise<string[]> {
     const listed = (await (await app.send('GET', '/api/clients/meeting-reports', as)).json()) as {
-      reports: Report[];
+      mine: Mine | null;
       shared: Report[] | null;
     };
 
-    return [...listed.reports, ...(listed.shared ?? [])].map((report) => report.id);
+    return [...(listed.mine?.reports ?? []), ...(listed.shared ?? [])].map((report) => report.id);
   }
 
   /* #291, done when: another associate can't see it, by list or by link. */
   it('is not another associate’s, by list or by link, drafted or shared', async () => {
+    const shared = await sharedOf(associate);
     const draft = await draftOf(associate);
     const nowhere = await app.send('GET', '/api/clients/meeting-reports/987654321', colleague);
     const missing = await nowhere.json();
 
-    for (const id of [draft, await sharedOf(bdManager)]) {
+    for (const id of [draft, shared]) {
       expect(await listedIds(colleague)).not.toContain(id);
 
       const byLink = await app.send('GET', `/api/clients/meeting-reports/${id}`, colleague);

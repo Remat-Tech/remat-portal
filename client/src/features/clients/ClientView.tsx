@@ -20,7 +20,7 @@ import {
   offeredProducts,
   removeOrRestoreContact,
 } from '../../api';
-import { AddButton, EditButton } from '../../ActionButtons';
+import { AddButton, EditButton, RemoveButton } from '../../ActionButtons';
 import { day } from '../../format';
 import { Icon } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
@@ -44,7 +44,16 @@ import { Dialog, DialogFoot, Field, Missing, standingInWords, useSending } from 
  * blank (CLI 06). What the page offers to change is the server's answer in `may`; the server
  * refuses anything else whatever is drawn.
  */
-export function ClientView({ id, onSignedOut }: { id: string; onSignedOut: () => void }) {
+export function ClientView({
+  id,
+  home,
+  onSignedOut,
+}: {
+  id: string;
+  /** Where "back" goes: My pipeline, or the company's for a BD manager. */
+  home: { href: string; label: string };
+  onSignedOut: () => void;
+}) {
   const [client, setClient] = useState<ClientPage | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [notFound, setNotFound] = useState(false);
@@ -84,9 +93,9 @@ export function ClientView({ id, onSignedOut }: { id: string; onSignedOut: () =>
   if (notFound) {
     return (
       <section className="clients-client">
-        <a className="clients-back" href="#/clients">
+        <a className="clients-back" href={home.href}>
           <Icon name="back" />
-          My pipeline
+          {home.label}
         </a>
         <div className="notice plain">
           <p>No client matches that. It may have been renamed, or the link may be wrong.</p>
@@ -100,9 +109,9 @@ export function ClientView({ id, onSignedOut }: { id: string; onSignedOut: () =>
 
   return (
     <section className="clients-client">
-      <a className="clients-back" href="#/clients">
+      <a className="clients-back" href={home.href}>
         <Icon name="back" />
-        My pipeline
+        {home.label}
       </a>
 
       {problem === undefined ? null : <Notice problem={problem} onRetry={load} />}
@@ -441,10 +450,20 @@ function ContactRow({
       </div>
       {may ? (
         <span className="clients-setup-buttons">
-          {isRemoved ? null : <EditButton label={`Edit ${contact.name}`} onClick={onEdit} />}
-          <button type="button" className="linkish" disabled={busy} onClick={removeOrRestore}>
-            {isRemoved ? 'Bring back' : 'Remove'}
-          </button>
+          {isRemoved ? (
+            <button type="button" className="linkish" disabled={busy} onClick={removeOrRestore}>
+              Bring back
+            </button>
+          ) : (
+            <>
+              <EditButton label={`Edit ${contact.name}`} onClick={onEdit} />
+              <RemoveButton
+                label={`Remove ${contact.name}`}
+                disabled={busy}
+                onClick={removeOrRestore}
+              />
+            </>
+          )}
         </span>
       ) : null}
       <small className="clients-contact-ways">

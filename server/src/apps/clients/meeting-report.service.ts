@@ -6,9 +6,8 @@
  * nothing changed afterwards changes what it says. Its author may update them while it is a draft
  * (the user, 25 November 2026).
  *
- * Anybody with a clients role drafts their own, BD managers included (the user, 25 November
- * 2026). Each is read by its author, and once shared by every BD manager, who is emailed;
- * `clientsPolicy` decides.
+ * An associate drafts their own; a BD manager drafts none (the user, 8 December 2026). Each is read
+ * by its author, and once shared by every BD manager, who is emailed; `clientsPolicy` decides.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
@@ -27,11 +26,11 @@ import {
   defaultPeriodOf,
   figuresOf,
   freshSections,
+  type MeetingReportsList,
   type MeetingReportView,
   MeetingReportDraftOpen,
   MeetingReportNotFound,
   noLongerADraft,
-  type MyMeetingReports,
   type Period,
   readPeriod,
   readSections,
@@ -76,29 +75,37 @@ export class MeetingReportService {
   ) {}
 
   /**
-   * Their own reports, their draft if they have one, and the period a new one is offered; and for
-   * a BD manager, everybody else's shared ones. Which reports is the query's, from the policy's
-   * scope (NFR CLI SEC 05).
+   * For an associate, their own reports, their draft if they have one, and the period a new one is
+   * offered; for a BD manager, every shared one, any they wrote as an associate included. Which
+   * reports is the query's, from the policy's scope (NFR CLI SEC 05).
    */
-  async mine(actor: Actor): Promise<MyMeetingReports> {
+  async list(actor: Actor): Promise<MeetingReportsList> {
     const access = await accessOf(actor, this.grants);
-    const authorId = await this.authorOrRefuse(actor, access);
+    this.guard.enforce(clientsPolicy.read(actor, access));
     const scope = clientsPolicy.meetingReportScope(actor, access);
     if (scope === undefined) {
-      throw new Error('Somebody who may draft a report has a scope to list them by.');
+      throw new Error('Somebody with a clients role has a scope to list reports by.');
     }
 
-    const [listed, draftId, nextPeriod] = await Promise.all([
-      this.reports.listFor(scope),
-      this.reports.draftOf(authorId),
-      this.offered(authorId),
+    const listed = await this.reports.listFor(scope);
+    const shared = scope.everyShared ? listed.filter((report) => report.status === 'SHARED') : null;
+
+    if (!clientsPolicy.draftMeetingReport(actor, access).allowed) {
+      return { mine: null, shared };
+    }
+
+    const [draftId, nextPeriod] = await Promise.all([
+      this.reports.draftOf(scope.authorId),
+      this.offered(scope.authorId),
     ]);
 
     return {
-      reports: listed.filter((report) => report.author.id === authorId),
-      shared: scope.everyShared ? listed.filter((report) => report.author.id !== authorId) : null,
-      draftId: draftId ?? null,
-      nextPeriod,
+      mine: {
+        reports: listed.filter((report) => report.author.id === scope.authorId),
+        draftId: draftId ?? null,
+        nextPeriod,
+      },
+      shared,
     };
   }
 
@@ -110,7 +117,9 @@ export class MeetingReportService {
    */
   async draft(actor: Actor, body: unknown): Promise<MeetingReportView> {
     const access = await accessOf(actor, this.grants);
-    const authorId = await this.authorOrRefuse(actor, access);
+    this.guard.enforce(clientsPolicy.draftMeetingReport(actor, access));
+    /* Holding a role means being somebody: the system holds none. */
+    const authorId = actor.employeeId as string;
 
     const draftId = await this.reports.draftOf(authorId);
     if (draftId !== undefined) {
@@ -279,15 +288,6 @@ export class MeetingReportService {
     if (!written) {
       throw noLongerADraft((await this.found(actor, access, id)).status);
     }
-  }
-
-  /** Who is asking, where they may draft a report of their own. */
-  private async authorOrRefuse(actor: Actor, given?: ClientsAccess): Promise<string> {
-    const access = given ?? (await accessOf(actor, this.grants));
-    this.guard.enforce(clientsPolicy.contribute(actor, access, 'draftMeetingReport'));
-
-    /* Holding a role means being somebody: the system holds none. */
-    return actor.employeeId as string;
   }
 
   /** The period a new report of theirs is offered. */

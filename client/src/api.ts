@@ -3189,6 +3189,8 @@ export interface ClientsViews {
   setUp: boolean;
   /** Who holds which role. A portal System Administrator's. */
   manageRoles: boolean;
+  /** My pipeline. An associate's; a BD manager has the company pipeline in its place. */
+  myPipeline: boolean;
   /** Past proposals and financials, to start a new one from. Anybody with a role. #281. */
   pastProposals: boolean;
   /** The POC list and pages. Anybody with a role. #285. */
@@ -4561,13 +4563,12 @@ export interface MeetingReport {
   discardedAt: string | null;
 }
 
-/** My own reports, my draft if I have one, and the period a new one is offered. */
-export interface MyMeetingReports {
-  reports: MeetingReport[];
-  /** For a BD manager, everybody else's shared reports, newest first. Null for anybody else. */
+/** The meeting reports I have: an associate their own, a BD manager those shared. */
+export interface MeetingReportsList {
+  /** An associate's own, their draft, and the period a new one is offered. Null for a BD manager. */
+  mine: { reports: MeetingReport[]; draftId: string | null; nextPeriod: ReportPeriod } | null;
+  /** For a BD manager, every shared report, newest first. Null for anybody else. */
   shared: MeetingReport[] | null;
-  draftId: string | null;
-  nextPeriod: ReportPeriod;
 }
 
 /** A client's deal, as a report line names it. */
@@ -4668,8 +4669,8 @@ export async function meetingReport(id: string): Promise<MeetingReportView> {
   );
 }
 
-export async function myMeetingReports(): Promise<MyMeetingReports> {
-  return request<MyMeetingReports>('GET', '/api/clients/meeting-reports');
+export async function meetingReports(): Promise<MeetingReportsList> {
+  return request<MeetingReportsList>('GET', '/api/clients/meeting-reports');
 }
 
 /** A draft's new period, with its figures saved afresh for it. */
