@@ -5,12 +5,14 @@
  * manager drafts their own, one at a time, for a period offered from the day after the last one
  * they submitted, or from the 1st of the month for a first. It holds, as saved:
  *
- * - **the team**: a row per associate from the saved figures of the meeting reports they shared
- *   during the period, and the totals;
+ * - **the team**: what each person in clients did in the period, from what they logged, and the
+ *   company's totals;
  * - **the pipeline as it stands** when the figures are saved: the value recorded per currency,
  *   open deals, clients, deals by stage, and running POCs by health;
- * - **the associates' own words**: each of those reports' written sections, under their name;
- * - **the BD manager's own sections**: placeholders until the team confirms what it holds.
+ * - **the report itself, in words**, under the headings of the weekly report to management (the
+ *   user, 8 December 2026): filled in from the company's pipeline, everybody's work in the
+ *   period, and not from the associates' reports or about them (the user, 9 December 2026). The
+ *   BD manager's to change.
  *
  * Submitting fixes it and sends it to whoever the organisation names as its Chief Executive. With
  * nobody named, it is not submitted. Nothing is sent but by its author submitting it.
@@ -21,7 +23,7 @@ import type { Person } from './client.js';
 import type { Money } from './opportunity.js';
 import type { Period, ReportSection, ReportTally } from './meeting-report.js';
 import type { PocHealth } from './poc.js';
-import type { Stage } from './stage.js';
+import type { PastStage } from './stage.js';
 
 export type CeoReportStatus = 'DRAFT' | 'SUBMITTED' | 'DISCARDED';
 
@@ -38,11 +40,12 @@ export interface CeoReport {
   discardedAt: Date | null;
 }
 
-/** One associate's line of the team table: what their reports shared in the period add up to. */
+/**
+ * One person's line of the team table: what they logged in the period. `author` is the name it
+ * was saved under, before the table was of everybody's work (the user, 9 December 2026).
+ */
 export interface TeamRow {
   author: Person;
-  /** How many of their meeting reports were shared in the period. */
-  reports: number;
   activities: number;
   stageMoves: number;
   stepsDone: number;
@@ -52,16 +55,6 @@ export interface TeamRow {
 
 export type TeamTotals = Omit<TeamRow, 'author'>;
 
-/** A meeting report shared in the period, with what its author wrote. */
-export interface SharedWords {
-  reportId: string;
-  author: Person;
-  period: Period;
-  /** When it was shared, as an ISO instant: saved with the figures as text. */
-  sharedAt: string;
-  sections: ReportSection[];
-}
-
 /** The pipeline as it stood when the figures were saved: the dashboard's own figures. */
 export interface CeoPipeline {
   recorded: Money[];
@@ -69,7 +62,7 @@ export interface CeoPipeline {
   clients: number;
   /** Open deals with no value recorded, which no total counts (CLI 77). */
   noValue: number;
-  stages: { stage: Stage; opportunities: number; recorded: Money[]; noValue: number }[];
+  stages: { stage: PastStage; opportunities: number; recorded: Money[]; noValue: number }[];
   pocs: Record<PocHealth, number>;
   pocsTotal: number;
 }
@@ -78,7 +71,6 @@ export interface CeoPipeline {
 export interface CeoReportFigures {
   team: TeamRow[];
   totals: TeamTotals;
-  words: SharedWords[];
   pipeline: CeoPipeline;
 }
 
@@ -99,21 +91,6 @@ export interface MyCeoReports {
   reports: CeoReport[];
   draftId: string | null;
   nextPeriod: Period;
-}
-
-/**
- * The BD manager's written sections, until the team confirms what a CEO report holds (the user,
- * 27 November 2026): placeholders, copied onto each draft as it starts. Each may be left empty.
- */
-export const CEO_REPORT_SECTIONS = [
-  { key: 'HIGHLIGHTS', heading: 'Highlights' },
-  { key: 'RISKS', heading: 'Risks and where I need support' },
-  { key: 'OUTLOOK', heading: 'Outlook for the next period' },
-  { key: 'OTHER', heading: 'Anything else' },
-] as const;
-
-export function freshCeoSections(): ReportSection[] {
-  return CEO_REPORT_SECTIONS.map(({ key, heading }) => ({ key, heading, body: null }));
 }
 
 /** A period or sections that make no sense, naming the field to fix. */
@@ -189,67 +166,39 @@ export function defaultCeoPeriodOf(
   return { from: from > today ? today : from, to: today };
 }
 
-/** A meeting report shared in the period, as a CEO report reads it: its counts and its words. */
-export interface SharedReport {
-  id: string;
-  author: Person;
-  period: Period;
-  sharedAt: Date;
-  tally: ReportTally;
-  sections: ReportSection[];
+/**
+ * The team table, a row per person who did anything in the period, A to Z, and the company's
+ * totals, which count the work of somebody no longer in clients too.
+ */
+export function teamOf(
+  people: readonly { person: Person; tally: ReportTally }[],
+  company: ReportTally,
+): Pick<CeoReportFigures, 'team' | 'totals'> {
+  return {
+    team: people
+      .map(({ person, tally }) => ({ author: person, ...totalsOf(tally) }))
+      .filter((row) => Object.values(totalsOf(row)).some((count) => count > 0))
+      .sort((one, other) => one.author.name.localeCompare(other.author.name)),
+    totals: totalsOf(company),
+  };
 }
 
-/**
- * The team table and the associates' words, from the meeting reports shared in the period. A row
- * per author, A to Z; the words in the order they were shared.
- */
-export function teamOf(shared: readonly SharedReport[]): Omit<CeoReportFigures, 'pipeline'> {
-  const rows = new Map<string, TeamRow>();
-
-  for (const report of shared) {
-    const row = rows.get(report.author.id) ?? {
-      author: report.author,
-      reports: 0,
-      activities: 0,
-      stageMoves: 0,
-      stepsDone: 0,
-      stepsOverdue: 0,
-      pocs: 0,
-    };
-
-    row.reports += 1;
-    row.activities += report.tally.activitiesTotal;
-    row.stageMoves += report.tally.stageMoves;
-    row.stepsDone += report.tally.stepsDone;
-    row.stepsOverdue += report.tally.stepsOverdue;
-    row.pocs += report.tally.pocsTotal;
-    rows.set(report.author.id, row);
-  }
-
-  const team = [...rows.values()].sort((one, other) =>
-    one.author.name.localeCompare(other.author.name),
-  );
-
-  return {
-    team,
-    totals: {
-      reports: sum(team, (row) => row.reports),
-      activities: sum(team, (row) => row.activities),
-      stageMoves: sum(team, (row) => row.stageMoves),
-      stepsDone: sum(team, (row) => row.stepsDone),
-      stepsOverdue: sum(team, (row) => row.stepsOverdue),
-      pocs: sum(team, (row) => row.pocs),
-    },
-    words: [...shared]
-      .sort((one, other) => one.sharedAt.getTime() - other.sharedAt.getTime())
-      .map((report) => ({
-        reportId: report.id,
-        author: report.author,
-        period: report.period,
-        sharedAt: report.sharedAt.toISOString(),
-        sections: report.sections,
-      })),
-  };
+function totalsOf(tally: ReportTally | TeamRow): TeamTotals {
+  return 'activitiesTotal' in tally
+    ? {
+        activities: tally.activitiesTotal,
+        stageMoves: tally.stageMoves,
+        stepsDone: tally.stepsDone,
+        stepsOverdue: tally.stepsOverdue,
+        pocs: tally.pocsTotal,
+      }
+    : {
+        activities: tally.activities,
+        stageMoves: tally.stageMoves,
+        stepsDone: tally.stepsDone,
+        stepsOverdue: tally.stepsOverdue,
+        pocs: tally.pocs,
+      };
 }
 
 /** "GHS 1,250,000.00": minor units in words, one currency, never added to another (CLI 75). */
@@ -258,8 +207,4 @@ export function moneyInWords(money: Money): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-}
-
-function sum(rows: readonly TeamRow[], value: (row: TeamRow) => number): number {
-  return rows.reduce((total, row) => total + value(row), 0);
 }

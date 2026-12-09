@@ -239,7 +239,6 @@ export function ceoReportEmail(facts: {
     greeting: `Hello ${ceo.firstName},`,
     paragraphs: [`${report.author.name} has submitted their report to you for ${days}.`],
     facts: [
-      { label: 'Meeting reports', value: String(figures.totals.reports) },
       { label: 'Activities', value: String(figures.totals.activities) },
       { label: 'Stage changes', value: String(figures.totals.stageMoves) },
       { label: 'Open deals', value: String(figures.pipeline.opportunities) },
@@ -247,7 +246,7 @@ export function ceoReportEmail(facts: {
       { label: 'POCs running', value: String(figures.pipeline.pocsTotal) },
     ],
     action: { label: 'Open the report', href: links.ceoReport(report.id) },
-    afterAction: ['You can download it as a PDF from the report.'],
+    afterAction: ['You can download it as a PDF or a Word document from the report.'],
     signOff: BRAND_NAME,
     footer: ['You get this because you are named as the Chief Executive in the portal.'],
   });

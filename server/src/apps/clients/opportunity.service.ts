@@ -33,7 +33,7 @@ import { type ClientsAccess, clientsPolicy } from './policy.js';
 import { isAnId } from './product.js';
 import type { ClientsProductInUseRepository } from './product-in-use.db.js';
 import type { ClientsRoleRepository } from './role.db.js';
-import { isSigned, optionsOf, PocDecisionFixed, refusalOfLoss } from './stage.js';
+import { isPocSettled, optionsOf, PocDecisionFixed, refusalOfLoss } from './stage.js';
 
 export class OpportunityService {
   constructor(
@@ -149,17 +149,17 @@ export class OpportunityService {
 
     const change = readOpportunityChange(body);
 
-    /* CLI 19. Answered, and changed as often as it needs to be, until the contract is signed;
+    /* CLI 19. Answered, and changed as often as it needs to be, until its POC starts or it closes;
        then settled. Sending the answer it already has is no change, so a form that sends every
        field is not refused for it. */
-    if (change.hasPoc !== undefined && change.hasPoc !== deal.hasPoc && isSigned(deal.stage)) {
+    if (change.hasPoc !== undefined && change.hasPoc !== deal.hasPoc && isPocSettled(deal.stage)) {
       throw new PocDecisionFixed(deal.product.name);
     }
 
     try {
       await this.opportunities.change(actor, id, change);
     } catch (error) {
-      /* Signed between the look and the write. */
+      /* Moved to its POC, or closed, between the look and the write. */
       if (error instanceof PocDecisionSettled) throw new PocDecisionFixed(deal.product.name);
       if (error instanceof Ended) {
         /* Ended between the look and the write: say how, as it is now. */
@@ -189,20 +189,24 @@ export class OpportunityService {
 
 /**
  * A deal, with the policy's answers about it for the screen to offer. Editing an ended deal is
- * offered to nobody, since the database refuses it whoever asks; nor is moving a deal in its POC,
+ * offered to nobody, since the database refuses it whoever asks, but a won one is still moved, to
+ * Implementation and Follow up, until it is there. Not offered either: moving a deal in its POC,
  * which its POC moves (CLI 24), nor answering the POC question once it is settled (CLI 19), nor
  * marking lost a deal whose POC has started, which ends converted or exited (CLI 52).
  */
 export function viewOf(actor: Actor, access: ClientsAccess, deal: Opportunity): DealView {
-  const change = deal.outcome === 'OPEN' && clientsPolicy.changeDeal(actor, access, deal).allowed;
-  const move = change && deal.stage !== 'POC';
+  const theirs = clientsPolicy.changeDeal(actor, access, deal).allowed;
+  const change = deal.outcome === 'OPEN' && theirs;
+  const move =
+    (change && deal.stage !== 'POC') ||
+    (theirs && deal.outcome === 'WON' && deal.stage !== 'FOLLOW_UP');
 
   return {
     ...deal,
     may: {
       change,
       move,
-      decidePoc: change && !isSigned(deal.stage),
+      decidePoc: change && !isPocSettled(deal.stage),
       lose: change && refusalOfLoss(deal) === null,
       /* #289. A BD manager's, while it is open: an ended deal keeps its owner. */
       reassign:

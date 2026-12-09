@@ -759,12 +759,14 @@ export function buildApp(parts: Application): Express {
         ceoReports:
           parts.clientsCeoReports === undefined ||
           parts.clientsReportMail === undefined ||
+          parts.clientsReportContents === undefined ||
           dashboard === undefined
             ? undefined
             : new CeoReportService(
                 parts.guard,
                 clientsRoles,
                 parts.clientsCeoReports,
+                parts.clientsReportContents,
                 dashboard,
                 chiefExecutive,
                 parts.employees,

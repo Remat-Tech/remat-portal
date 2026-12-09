@@ -12,7 +12,7 @@ import type { Person } from './client.js';
 import { ACTIVITY_KINDS, type ActivityKind, fieldsOf } from './logged-activity.js';
 import type { Outcome } from './opportunity.js';
 import { POC_HEALTHS, type PocHealth } from './poc.js';
-import type { Stage } from './stage.js';
+import type { PastStage } from './stage.js';
 
 /** A draft, until it is shared, or discarded by its author (the user, 25 November 2026). */
 export type MeetingReportStatus = 'DRAFT' | 'SHARED' | 'DISCARDED';
@@ -36,16 +36,19 @@ export interface MeetingReport {
   discardedAt: Date | null;
 }
 
-/** Somebody's own reports, and what starting another would do. */
-export interface MyMeetingReports {
-  /** Their own, newest first, discarded ones left out. */
-  reports: MeetingReport[];
-  /** For a BD manager, everybody else's shared reports, newest shared first. Null for anybody else. */
+/** The meeting reports somebody has: an associate their own, a BD manager those shared. */
+export interface MeetingReportsList {
+  /** An associate's own, and what starting another would do. Null for a BD manager, who writes none. */
+  mine: {
+    /** Newest first, discarded ones left out. */
+    reports: MeetingReport[];
+    /** Their draft, which starting another opens instead, or null. */
+    draftId: string | null;
+    /** The period a new report is offered. */
+    nextPeriod: Period;
+  } | null;
+  /** For a BD manager, every shared report, newest shared first. Null for anybody else. */
   shared: MeetingReport[] | null;
-  /** Their draft, which starting another opens instead, or null. */
-  draftId: string | null;
-  /** The period a new report is offered. */
-  nextPeriod: Period;
 }
 
 /** A period that makes no sense, naming the field to fix. */
@@ -189,8 +192,8 @@ export interface ReportStageMove {
   movedOn: CalendarDate;
   client: Person;
   deal: ReportDeal;
-  from: Stage | null;
-  to: Stage;
+  from: PastStage | null;
+  to: PastStage;
   outcome: Outcome;
   note: string | null;
   by: Person;
@@ -263,31 +266,52 @@ export interface ReportFigures {
 }
 
 /**
- * The written sections a report has, until the team confirms what it holds (the user, 25 November
- * 2026): placeholders, copied onto each draft as it starts, so changing this list changes no
- * report already started. Each may be left empty.
+ * A report's headings, as the team's own weekly report has them (the user, 8 December 2026): these,
+ * with a paragraph for each client after the first. Copied onto each draft as it starts, so
+ * changing this list changes no report already started. Each may be left empty.
  */
-export const REPORT_SECTIONS = [
-  { key: 'PROGRESS', heading: 'Progress and wins' },
-  { key: 'BLOCKERS', heading: 'Blockers and where I need help' },
-  { key: 'NEXT_PERIOD', heading: 'Plan for the next period' },
-  { key: 'OTHER', heading: 'Anything else' },
-] as const;
+export const REPORT_SECTIONS: readonly Omit<ReportSection, 'body'>[] = [
+  { key: 'OVERVIEW', heading: 'Overview' },
+  { key: 'ACHIEVEMENTS', heading: 'Key Achievements', list: true },
+  { key: 'SUMMARY', heading: 'Overall Summary' },
+];
 
-/** The most a section may hold. */
-export const MAX_SECTION_LENGTH = 4000;
+/** The headings a meeting report's several paragraphs go under. */
+export const REPORT_GROUPS = { clients: 'Client and Project Updates' } as const;
+
+/**
+ * A CEO report's headings, as the weekly report to management has them (the user, 8 December 2026),
+ * with a paragraph for each client after the first. About the pipeline, not the people, so with
+ * no "Who Did What" (the user, 9 December 2026).
+ */
+export const CEO_REPORT_SECTIONS: readonly Omit<ReportSection, 'body'>[] = [
+  { key: 'EXECUTIVE_SUMMARY', heading: 'Executive Summary' },
+  { key: 'ACHIEVEMENTS', heading: 'Key Achievements', list: true },
+  { key: 'OUTSTANDING', heading: 'Outstanding Matters', list: true },
+  { key: 'PRIORITIES', heading: 'Next Week Priorities', list: true },
+  { key: 'CONCLUSION', heading: 'Conclusion' },
+];
+
+/** The headings a CEO report's several paragraphs go under. */
+export const CEO_REPORT_GROUPS = {
+  clients: 'Key Operational Activities',
+} as const;
+
+/** The most a section may hold. Room for a client's paragraph filled in from a busy period. */
+export const MAX_SECTION_LENGTH = 10_000;
 
 /** One written section, as a report holds it. */
 export interface ReportSection {
   key: string;
   heading: string;
-  /** What its author wrote, or null where nothing is. */
+  /** What it says, or null where nothing is written. */
   body: string | null;
-}
-
-/** A new draft's sections: the headings there are now, each empty. */
-export function freshSections(): ReportSection[] {
-  return REPORT_SECTIONS.map(({ key, heading }) => ({ key, heading, body: null }));
+  /** The heading it goes under with others: a client's paragraph, under the clients'. */
+  group?: string;
+  /** A list, each line of it a point. */
+  list?: boolean;
+  /** How it was filled in from what was logged; its author has changed it where its body differs. */
+  filled?: string | null;
 }
 
 /**

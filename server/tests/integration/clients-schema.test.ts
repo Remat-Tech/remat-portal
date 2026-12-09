@@ -859,13 +859,9 @@ describe('an opportunity', () => {
   /** Ends a deal as `outcome` says, by the shortest way the ladder allows (#278). */
   async function endAs(id: string, outcome: string): Promise<string | null> {
     if (outcome === 'WON') {
-      await admin.query(
-        `UPDATE clients_opportunity SET has_poc = false, stage = 'CONTRACT_SIGNED' WHERE id = $1`,
-        [id],
-      );
-
       return refusedBy(
-        `UPDATE clients_opportunity SET stage = 'LIVE', outcome = 'WON', ended_on = CURRENT_DATE
+        `UPDATE clients_opportunity SET has_poc = false, stage = 'CLOSE', outcome = 'WON',
+                ended_on = CURRENT_DATE
           WHERE id = $1`,
         [id],
       );
@@ -1121,7 +1117,7 @@ describe('an opportunity', () => {
   });
 
   /* TDD 4.2's idx_opp_owner, and a client page's deals. */
-  it("is found by client, and among somebody's open deals by owner", async () => {
+  it("is found by client, and among somebody's open or won deals by owner", async () => {
     const { rows } = await admin.query<{ indexdef: string }>(
       `SELECT indexdef FROM pg_indexes
         WHERE tablename = 'clients_opportunity' AND indexname LIKE 'idx_%' ORDER BY indexname`,
@@ -1134,6 +1130,8 @@ describe('an opportunity', () => {
       expect.stringMatching(/USING btree \(reason_id\) WHERE \(reason_id IS NOT NULL\)/),
       /* #278. Open deals at each stage, which the pipeline counts. */
       expect.stringMatching(/USING btree \(stage\) WHERE \(\(outcome\)::text = 'OPEN'/),
+      /* Won deals, which a pipeline lists under Won. */
+      expect.stringMatching(/USING btree \(owner_id\) WHERE \(\(outcome\)::text = 'WON'/),
     ]);
   });
 });
@@ -1333,6 +1331,9 @@ describe('a deal on the ladder', () => {
     });
   });
 
+  /** Closed, and so won, today. */
+  const CLOSED = `stage = 'CLOSE', outcome = 'WON', ended_on = CURRENT_DATE`;
+
   /* CLI 12. Whoever writes, the import included: it opens each deal and then moves it. */
   it('cannot be opened anywhere but Discovery, open', async () => {
     const OPEN_AT = `INSERT INTO clients_opportunity (client_id, product_id, owner_id, stage, has_poc)
@@ -1352,15 +1353,20 @@ describe('a deal on the ladder', () => {
     expect(await refusedBy(OPEN_AT, [client, kofi, 'DISCOVERY'])).toBeNull();
   });
 
-  /* CLI 18. Fixed, and not data. */
-  it('is at one of the seven stages', async () => {
-    expect(await set(`stage = 'PILOT', has_poc = false`)).toBe('clients_opportunity_stage_known');
+  /* Fixed, and not data. The two that went on 8 December 2026 are known to the history alone. */
+  it('is at one of the stages there are', async () => {
+    for (const stage of ['PILOT', 'CONTRACT_SIGNED']) {
+      expect(await set(`stage = '${stage}', has_poc = false`)).toBe(
+        'clients_opportunity_stage_known',
+      );
+    }
   });
 
-  /* CLI 20, CLI 21. Forward by one or several; back before Contract signed. The note a move back
+  /* CLI 20, CLI 21. Forward by one or several; back before its POC or Close. The note a move back
      needs is the stage history's to hold, below. */
-  it('moves forward one stage or several, and back before Contract signed', async () => {
+  it('moves forward one stage or several, and back before its POC or Close', async () => {
     expect(await set(`stage = 'QUALIFICATION'`)).toBeNull();
+    expect(await set(`stage = 'DEMO'`)).toBeNull();
     expect(await set(`stage = 'NEGOTIATION'`)).toBeNull();
     expect(await set(`stage = 'PROPOSAL'`)).toBeNull();
     expect(await set(`stage = 'DISCOVERY'`)).toBeNull();
@@ -1368,18 +1374,18 @@ describe('a deal on the ladder', () => {
   });
 
   /* CLI 19, TDD's opp_poc_decided, HAS_POC_REQUIRED. */
-  it('needs the POC question answered before Contract signed', async () => {
-    expect(await set(`stage = 'CONTRACT_SIGNED'`)).toBe('clients_opportunity_poc_decided');
-    expect(await set(`stage = 'CONTRACT_SIGNED', has_poc = false`)).toBeNull();
+  it('needs the POC question answered before Close', async () => {
+    expect(await set(CLOSED)).toBe('clients_opportunity_closes_after_its_poc');
+    expect(await set(`${CLOSED}, has_poc = false`)).toBeNull();
   });
 
   /* CLI 19, HAS_POC_FIXED. Changed as often as it needs to be until then, unanswered again
      included. */
-  it('settles the POC question once the contract is signed', async () => {
+  it('settles the POC question once its POC starts', async () => {
     for (const answer of ['true', 'false', 'NULL', 'true']) {
       expect(await set(`has_poc = ${answer}`)).toBeNull();
     }
-    expect(await set(`stage = 'CONTRACT_SIGNED'`)).toBeNull();
+    expect(await set(`stage = 'POC', poc_id = ${await aPocFor(deal)}`)).toBeNull();
 
     expect(await set('has_poc = false')).toBe('clients_opportunity_poc_decision_fixed');
     expect(await set('has_poc = NULL')).toBe('clients_opportunity_poc_decision_fixed');
@@ -1388,77 +1394,88 @@ describe('a deal on the ladder', () => {
   });
 
   /* CLI 21, NO_BACKWARD, AC L06. */
-  it('never moves back from Contract signed onward', async () => {
-    expect(await set(`stage = 'CONTRACT_SIGNED', has_poc = true`)).toBeNull();
+  it('never moves back from its POC onward', async () => {
+    expect(await set(`stage = 'POC', has_poc = true, poc_id = ${await aPocFor(deal)}`)).toBeNull();
 
     for (const back of ['NEGOTIATION', 'PROPOSAL', 'DISCOVERY']) {
       expect(await set(`stage = '${back}'`)).toBe('clients_opportunity_no_way_back');
     }
 
-    expect(await set(`stage = 'POC', poc_id = ${await aPocFor(deal)}`)).toBeNull();
-    expect(await set(`stage = 'CONTRACT_SIGNED'`)).toBe('clients_opportunity_no_way_back');
+    expect(await set(CLOSED)).toBeNull();
+    expect(await set(`stage = 'IMPLEMENTATION'`)).toBeNull();
+    expect(await set(`stage = 'CLOSE'`)).toBe('clients_opportunity_no_way_back');
   });
 
-  /* CLI 24, CLI 25, AC L04. Done when: a deal without a POC goes from Discovery to Live and
-     shows as won. */
-  it('with no POC, goes from Contract signed to Live, and is won on the day', async () => {
-    expect(await set(`stage = 'CONTRACT_SIGNED', has_poc = false`)).toBeNull();
-    expect(await set(`stage = 'LIVE', outcome = 'WON', ended_on = '2026-11-11'`)).toBeNull();
+  /* The user, 8 December 2026. It keeps the day it was won, whatever it goes on to. */
+  it('with no POC, closes and is won on the day, then goes on to Follow up', async () => {
+    expect(
+      await set(`stage = 'CLOSE', outcome = 'WON', ended_on = '2026-11-11', has_poc = false`),
+    ).toBeNull();
 
-    expect(await standing()).toEqual({
-      stage: 'LIVE',
-      outcome: 'WON',
-      has_poc: false,
-      ended_on: '2026-11-11',
-    });
+    for (const stage of ['IMPLEMENTATION', 'FOLLOW_UP']) {
+      expect(await set(`stage = '${stage}'`)).toBeNull();
+      expect(await standing()).toEqual({
+        stage,
+        outcome: 'WON',
+        has_poc: false,
+        ended_on: '2026-11-11',
+      });
+    }
   });
 
-  /* CLI 25, TDD's opp_won_is_live. A signed contract is not a win. */
-  it('is won at Live and nowhere else, and Live is always won', async () => {
-    expect(await set(`stage = 'CONTRACT_SIGNED', has_poc = false`)).toBeNull();
+  /* CLI 55. A won deal's stage moves on, and nothing moves with it. */
+  it('once won, changes its stage and nothing else', async () => {
+    expect(await set(`${CLOSED}, has_poc = false`)).toBeNull();
+
+    for (const change of [
+      'probability = 10',
+      `stage = 'IMPLEMENTATION', probability = 10`,
+      `stage = 'IMPLEMENTATION', ended_on = '2020-01-01'`,
+      `stage = 'NEGOTIATION', outcome = 'OPEN', ended_on = NULL`,
+    ]) {
+      expect(await set(change)).toBe('clients_opportunity_ended_is_fixed');
+    }
+  });
+
+  it('is won from Close onward and nowhere else, and closed is always won', async () => {
+    expect(await set(`stage = 'NEGOTIATION', has_poc = false`)).toBeNull();
 
     expect(await set(`outcome = 'WON', ended_on = CURRENT_DATE`)).toBe(
-      'clients_opportunity_won_is_live',
+      'clients_opportunity_won_is_closed',
     );
-    expect(await set(`stage = 'LIVE'`)).toBe('clients_opportunity_won_is_live');
-    /* #279. Lost at Live is refused by TDD's opp_lost_shape too, which is checked first. */
+    expect(await set(`stage = 'CLOSE'`)).toBe('clients_opportunity_won_is_closed');
+    /* #279. Lost at Close is refused by TDD's opp_lost_shape too, which is checked first. */
     expect(
       await set(
-        `stage = 'LIVE', outcome = 'LOST', ended_on = CURRENT_DATE,
+        `stage = 'CLOSE', outcome = 'LOST', ended_on = CURRENT_DATE,
          reason_id = (SELECT min(id) FROM clients_reason WHERE applies_to = 'LOST')`,
       ),
     ).toBe('clients_opportunity_lost_shape');
   });
 
-  /* CLI 24. Live comes after the contract is signed, never before it. */
-  it('never goes live from before Contract signed', async () => {
+  it('is implemented and followed up only once closed', async () => {
     expect(await set(`stage = 'NEGOTIATION', has_poc = false`)).toBeNull();
 
-    expect(await set(`stage = 'LIVE', outcome = 'WON', ended_on = CURRENT_DATE`)).toBe(
-      'clients_opportunity_live_after_signing',
-    );
+    for (const stage of ['IMPLEMENTATION', 'FOLLOW_UP']) {
+      expect(await set(`stage = '${stage}', outcome = 'WON', ended_on = CURRENT_DATE`)).toBe(
+        'clients_opportunity_closes_first',
+      );
+    }
   });
 
-  /* CLI 24, AC L05, POC_DECIDES. Done when: moving a POC deal to Live by hand is refused. A deal
-     with a POC never skips it. */
-  it('with a POC, goes live only from its POC', async () => {
-    expect(await set(`stage = 'CONTRACT_SIGNED', has_poc = true`)).toBeNull();
+  /* CLI 24, AC L05, POC_DECIDES. A deal with a POC never skips it. */
+  it('with a POC, closes only from its POC', async () => {
+    expect(await set(`stage = 'NEGOTIATION', has_poc = true`)).toBeNull();
 
-    expect(await set(`stage = 'LIVE', outcome = 'WON', ended_on = CURRENT_DATE`)).toBe(
-      'clients_opportunity_live_after_signing',
-    );
+    expect(await set(CLOSED)).toBe('clients_opportunity_closes_after_its_poc');
 
     expect(await set(`stage = 'POC', poc_id = ${await aPocFor(deal)}`)).toBeNull();
-    expect(await set(`stage = 'LIVE', outcome = 'WON', ended_on = CURRENT_DATE`)).toBeNull();
+    expect(await set(CLOSED)).toBeNull();
   });
 
-  /* TDD 5, step 5, and half of TDD's opp_poc_stage. Only a deal with a POC is ever in one, and it
-     enters it from Contract signed. */
-  it('enters POC from Contract signed, and only with a POC', async () => {
-    expect(await set(`stage = 'NEGOTIATION', has_poc = true`)).toBeNull();
-    expect(await set(`stage = 'POC'`)).toBe('clients_opportunity_poc_after_signing');
-
-    expect(await set(`has_poc = false, stage = 'CONTRACT_SIGNED'`)).toBeNull();
+  /* Half of TDD's opp_poc_stage. Only a deal with a POC is ever in one. */
+  it('enters POC only with a POC', async () => {
+    expect(await set(`has_poc = false, stage = 'NEGOTIATION'`)).toBeNull();
     expect(await set(`stage = 'POC'`)).toBe('clients_opportunity_poc_stage_has_poc');
   });
 
@@ -1545,27 +1562,18 @@ describe('a deal that ends without winning', () => {
     expect(await loseFor(lostFor.Price, `, end_note = 'Went with the incumbent'`)).toBeNull();
   });
 
-  /* CLI 51. Any time before its POC starts, Contract signed with a POC included. */
+  /* CLI 51. Any time before its POC starts. */
   it('is lost before its POC starts, and not after', async () => {
     await intoItsPoc();
 
     expect(await loseFor(lostFor.Price)).toBe('clients_opportunity_lost_shape');
   });
 
-  /* Signing starts the POC (#285), so a deal with one is never lost at Contract signed, even
-     signed and lost in one go; one with no POC is. */
-  it('is lost from Contract signed only where there is no POC', async () => {
-    expect(await set(`has_poc = false, stage = 'CONTRACT_SIGNED'`)).toBeNull();
-    expect(await loseFor(lostFor.Price)).toBeNull();
-  });
-
-  it('is not lost from Contract signed with a POC, which signing started', async () => {
-    expect(await set(`has_poc = true, stage = 'CONTRACT_SIGNED'`)).toBeNull();
-    expect(await loseFor(lostFor.Price)).toBeNull();
-
+  it('is not lost once it has closed', async () => {
     expect(
-      await refusedBy('SET CONSTRAINTS clients_opportunity_signing_starts_its_poc IMMEDIATE'),
-    ).toBe('clients_opportunity_signing_starts_its_poc');
+      await set(`has_poc = false, stage = 'CLOSE', outcome = 'WON', ended_on = CURRENT_DATE`),
+    ).toBeNull();
+    expect(await loseFor(lostFor.Price)).toBe('clients_opportunity_ended_is_fixed');
   });
 
   /* CLI 52, TDD's opp_exit_shape. Only from a started POC, with a reason and which products. */
@@ -1621,9 +1629,11 @@ describe('a deal that ends without winning', () => {
       'clients_opportunity_end_note_only_when_ended',
     );
 
-    expect(await set(`has_poc = false, stage = 'CONTRACT_SIGNED'`)).toBeNull();
     expect(
-      await set(`stage = 'LIVE', outcome = 'WON', ended_on = CURRENT_DATE, end_note = 'Signed up'`),
+      await set(
+        `has_poc = false, stage = 'CLOSE', outcome = 'WON', ended_on = CURRENT_DATE,
+         end_note = 'Signed up'`,
+      ),
     ).toBe('clients_opportunity_end_note_only_when_ended');
   });
 
@@ -2570,16 +2580,12 @@ describe('a POC', () => {
                  FROM clients_product_line l, clients_client_type t
                 WHERE l.name = $6 AND t.name = 'Bank'
                RETURNING id`;
+  const CLOSED = `stage = 'CLOSE', outcome = 'WON', ended_on = CURRENT_DATE`;
   let client: string;
   let deal: string;
 
   function set(assignments: string): Promise<string | null> {
     return refusedBy(`UPDATE clients_opportunity SET ${assignments} WHERE id = $1`, [deal]);
-  }
-
-  /** The commit's verdict on the deal as it now stands, without committing. */
-  function atCommit(): Promise<string | null> {
-    return refusedBy('SET CONSTRAINTS clients_opportunity_signing_starts_its_poc IMMEDIATE');
   }
 
   beforeEach(async () => {
@@ -2703,21 +2709,20 @@ describe('a POC', () => {
 
   /* TDD's opp_poc_stage. A deal in its POC names it. */
   it('is named by every deal in it', async () => {
-    expect(await set(`has_poc = true, stage = 'CONTRACT_SIGNED'`)).toBeNull();
+    expect(await set(`has_poc = true, stage = 'NEGOTIATION'`)).toBeNull();
 
     expect(await set(`stage = 'POC'`)).toBe('clients_opportunity_poc_stage_names_its_poc');
     expect(await set(`stage = 'POC', poc_id = ${await aPocFor(deal)}`)).toBeNull();
   });
 
-  /* CLI 27. Only a deal with a POC is in one, and only once its contract is signed, which is what
-     starts it (#285). */
-  it('covers only deals with a POC, once their contract is signed', async () => {
+  /* CLI 27. Only a deal with a POC is in one, and only once it has started. */
+  it('covers only deals with a POC, once they are at POC', async () => {
     const poc = await aPocFor(deal);
 
     expect(await set(`has_poc = true, stage = 'NEGOTIATION', poc_id = ${poc}`)).toBe(
-      'clients_opportunity_in_a_poc_once_signed',
+      'clients_opportunity_in_a_poc_once_started',
     );
-    expect(await set(`has_poc = false, stage = 'CONTRACT_SIGNED', poc_id = ${poc}`)).toBe(
+    expect(await set(`has_poc = false, ${CLOSED}, poc_id = ${poc}`)).toBe(
       'clients_opportunity_in_a_poc_has_one',
     );
   });
@@ -2745,7 +2750,7 @@ describe('a POC', () => {
         'Symphony',
       ])
     ).rows[0].id;
-    expect(await set(`has_poc = true, stage = 'CONTRACT_SIGNED'`)).toBeNull();
+    expect(await set(`has_poc = true, stage = 'NEGOTIATION'`)).toBeNull();
 
     /* The deal is CreditStudio, in Dura Capital. */
     for (const poc of [otherClient, otherLine]) {
@@ -2757,32 +2762,17 @@ describe('a POC', () => {
 
   /* CLI 27. A deal is in one POC, and stays in it. */
   it('keeps the deals it covers', async () => {
-    expect(await set(`has_poc = true, stage = 'CONTRACT_SIGNED'`)).toBeNull();
+    expect(await set(`has_poc = true, stage = 'NEGOTIATION'`)).toBeNull();
     expect(await set(`stage = 'POC', poc_id = ${await aPocFor(deal)}`)).toBeNull();
 
     expect(await set(`poc_id = ${await aPocFor(deal)}`)).toBe('clients_opportunity_poc_kept');
     expect(await set('poc_id = NULL')).toBe('clients_opportunity_poc_kept');
   });
 
-  /* The user, 19 November 2026: signing the contract starts the POC, so a deal with one is never
-     left at Contract signed. Judged at the commit, so that it may pass through on its way in. */
-  it('is started by the signing, the deal never left at Contract signed', async () => {
-    expect(await set(`has_poc = true, stage = 'CONTRACT_SIGNED'`)).toBeNull();
-    expect(await atCommit()).toBe('clients_opportunity_signing_starts_its_poc');
-
-    expect(await set(`stage = 'POC', poc_id = ${await aPocFor(deal)}`)).toBeNull();
-    expect(await atCommit()).toBeNull();
-  });
-
-  it('leaves a deal with no POC at Contract signed', async () => {
-    expect(await set(`has_poc = false, stage = 'CONTRACT_SIGNED'`)).toBeNull();
-    expect(await atCommit()).toBeNull();
-  });
-
   /* The user, 20 November 2026, over CLI 27's "one or more": one deal per POC. */
   it('covers one deal', async () => {
     const poc = await aPocFor(deal);
-    expect(await set(`has_poc = true, stage = 'CONTRACT_SIGNED'`)).toBeNull();
+    expect(await set(`has_poc = true, stage = 'NEGOTIATION'`)).toBeNull();
     expect(await set(`stage = 'POC', poc_id = ${poc}`)).toBeNull();
 
     const sameClient = await admin.query<{ id: string }>(
@@ -2792,7 +2782,7 @@ describe('a POC', () => {
     );
     const second = sameClient.rows[0].id;
     await admin.query(
-      `UPDATE clients_opportunity SET has_poc = true, stage = 'CONTRACT_SIGNED' WHERE id = $1`,
+      `UPDATE clients_opportunity SET has_poc = true, stage = 'NEGOTIATION' WHERE id = $1`,
       [second],
     );
     expect(
@@ -3274,8 +3264,12 @@ describe("a deal's stage history", () => {
       'clients_stage_change_outcome_known',
     );
     expect(await refusedBy(CHANGE, aMove({ outcome: 'WON' }))).toBe(
-      'clients_stage_change_won_is_live',
+      'clients_stage_change_won_is_closed',
     );
+    expect(
+      await refusedBy(CHANGE, aMove({ from: 'NEGOTIATION', to: 'CLOSE', outcome: 'WON' })),
+    ).toBeNull();
+    /* As a move made before 8 December 2026 was recorded, and still reads. */
     expect(
       await refusedBy(CHANGE, aMove({ from: 'CONTRACT_SIGNED', to: 'LIVE', outcome: 'WON' })),
     ).toBeNull();
@@ -3286,7 +3280,7 @@ describe("a deal's stage history", () => {
     const { rows } = await admin.query<{ id: string }>(CHANGE, aMove());
 
     for (const statement of [
-      `UPDATE clients_stage_change SET to_stage = 'LIVE' WHERE id = $1`,
+      `UPDATE clients_stage_change SET to_stage = 'DEMO' WHERE id = $1`,
       'DELETE FROM clients_stage_change WHERE id = $1',
     ]) {
       await admin.query('SAVEPOINT attempt');

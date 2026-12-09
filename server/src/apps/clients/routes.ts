@@ -16,6 +16,7 @@ import express, {
   type Response,
   Router,
 } from 'express';
+import type { Actor } from '../../core/auth/actor.js';
 import { actorOf } from '../../core/http/identify.js';
 import { accessOf, type ChiefExecutive, viewsOf } from './access.js';
 import type { CeoReportService } from './ceo-report.service.js';
@@ -32,6 +33,7 @@ import {
   type DocumentView,
   downloadable,
   MAX_DOCUMENT_BYTES,
+  PDF,
   type UploadedDocument,
 } from './document.js';
 import type { DocumentService } from './document.service.js';
@@ -41,6 +43,7 @@ import type { NextStep } from './next-step.js';
 import type { ClientNote } from './note.js';
 import type { Opportunity } from './opportunity.js';
 import type { OpportunityService } from './opportunity.service.js';
+import { REPORT_FORMATS, type ReportFile } from './report-file.js';
 import type { Grant } from './role.js';
 import type { ClientsRoleRepository } from './role.db.js';
 import type { RoleService, RolesScreen } from './role.service.js';
@@ -228,15 +231,31 @@ export function clientsRoutes({
   return routes;
 }
 
+/** Answers with a report to save, under the name it gives. */
+function sendingReport(file: (actor: Actor, id: string) => Promise<ReportFile>) {
+  return (request: Request, response: Response, next: NextFunction) => {
+    void file(actorOf(response), idOf(request))
+      .then(({ name, type, bytes }) => {
+        response
+          .status(200)
+          .type(type)
+          .setHeader('Content-Disposition', `attachment; filename="${name}"`)
+          .setHeader('Cache-Control', 'no-store')
+          .send(bytes);
+      })
+      .catch(next);
+  };
+}
+
 /**
  * Meeting reports, under `/clients/meeting-reports`. #291, Clients SRS CLI 79 to CLI 82. Each asks
  * `clientsPolicy` through the service.
  */
 function meetingReportRoutes(routes: Router, reports: MeetingReportService): void {
-  /** Their own reports, their draft if they have one, and the period a new one is offered. */
+  /** An associate's own reports and the period a new one is offered; a BD manager's shared ones. */
   routes.get(
     '/clients/meeting-reports',
-    answer(async (_request, response) => reports.mine(actorOf(response))),
+    answer(async (_request, response) => reports.list(actorOf(response))),
   );
 
   /** `{ from?, to? }`: a new draft for that period, either day left out being the one offered. */
@@ -245,23 +264,13 @@ function meetingReportRoutes(routes: Router, reports: MeetingReportService): voi
     answer((request, response) => reports.draft(actorOf(response), request.body), 201),
   );
 
-  /** One report as a PDF, to whoever may open it, a draft marked as one. */
-  routes.get(
-    '/clients/meeting-reports/:id/pdf',
-    (request: Request, response: Response, next: NextFunction) => {
-      void reports
-        .pdf(actorOf(response), idOf(request))
-        .then(({ name, bytes }) => {
-          response
-            .status(200)
-            .type('application/pdf')
-            .setHeader('Content-Disposition', `attachment; filename="${name}"`)
-            .setHeader('Cache-Control', 'no-store')
-            .send(bytes);
-        })
-        .catch(next);
-    },
-  );
+  /** One report as a PDF or a Word document, to whoever may open it, a draft marked as one. */
+  for (const format of REPORT_FORMATS) {
+    routes.get(
+      `/clients/meeting-reports/:id/${format}`,
+      sendingReport((actor, id) => reports.file(actor, id, format)),
+    );
+  }
 
   /** One report, with its figures as saved. */
   routes.get(
@@ -325,23 +334,13 @@ function ceoReportRoutes(routes: Router, reports: CeoReportService): void {
     answer((request, response) => reports.draft(actorOf(response), request.body), 201),
   );
 
-  /** One report as a PDF, to whoever may open it, a draft marked as one. */
-  routes.get(
-    '/clients/ceo-reports/:id/pdf',
-    (request: Request, response: Response, next: NextFunction) => {
-      void reports
-        .pdf(actorOf(response), idOf(request))
-        .then(({ name, bytes }) => {
-          response
-            .status(200)
-            .type('application/pdf')
-            .setHeader('Content-Disposition', `attachment; filename="${name}"`)
-            .setHeader('Cache-Control', 'no-store')
-            .send(bytes);
-        })
-        .catch(next);
-    },
-  );
+  /** One report as a PDF or a Word document, to whoever may open it, a draft marked as one. */
+  for (const format of REPORT_FORMATS) {
+    routes.get(
+      `/clients/ceo-reports/:id/${format}`,
+      sendingReport((actor, id) => reports.file(actor, id, format)),
+    );
+  }
 
   /** One report, as saved. */
   routes.get(
@@ -620,6 +619,20 @@ function clientRoutes(routes: Router, clients: ClientService): void {
   );
 
   /**
+   * Won deals, at Close, Implementation or Follow up: an associate's own, or everybody's for a BD
+   * manager. Soonest next step first.
+   */
+  routes.get(
+    '/clients/pipeline/won',
+    answer(async (_request, response) => ({
+      deals: (await clients.won(actorOf(response))).map((entry) => ({
+        ...entry,
+        deal: opportunityAsJson(entry.deal),
+      })),
+    })),
+  );
+
+  /**
    * Every client by name, with where it stands: open deals, products in use, its latest ending.
    * What the company pipeline's search looks through (#289).
    */
@@ -830,7 +843,7 @@ function opportunityRoutes(routes: Router, opportunities: OpportunityService): v
  */
 /**
  * POCs, under `/clients/pocs`. #285, Clients SRS CLI 29 to CLI 34, CLI 100, CLI 101, TDD 11. A POC
- * is started by its deal's contract being signed, through `/opportunities/:id/stage`.
+ * is started by its deal being moved to POC, through `/opportunities/:id/stage`.
  */
 function pocRoutes(routes: Router, pocs: PocService): void {
   /** Every POC still running, the soonest to be decided first, with its phase and days. */
@@ -905,7 +918,7 @@ function pocRoutes(routes: Router, pocs: PocService): void {
   );
 
   /**
-   * `{ value? }`: ends it converted, its deal to Live and won, its value revised where one is
+   * `{ value? }`: ends it converted, its deal to Close and won, its value revised where one is
    * given (CLI 48, CLI 49, #287).
    */
   routes.post(
@@ -986,7 +999,8 @@ function tickAsJson(tick: Tick): unknown {
 function stageRoutes(routes: Router, stages: StageService): void {
   /**
    * `{ toStage, note? }`: moves the deal, forward by one stage or more, or back with a note
-   * before its contract is signed. Its owner's or a BD manager's, while it is open. Live wins it.
+   * before its POC starts or it closes. Its owner's or a BD manager's. POC starts its POC, and Close
+   * wins it, after which it goes on to Implementation and Follow up.
    */
   routes.post(
     '/clients/opportunities/:id/stage',
@@ -1166,6 +1180,39 @@ function documentRoutes(routes: Router, documents: DocumentService): void {
   );
 
   /**
+   * A PDF, shown in the browser rather than saved (the user, 8 December 2026), after the same
+   * questions as a download. Anything else is sent to its download.
+   *
+   * The bytes are sent from here, since storage says nothing about what a file is and its own link
+   * only ever saves one. A PDF and nothing else, by what its bytes were found to be when it was
+   * attached: a browser shows one in its own reader, apart from this page, where a page or an image
+   * with script in it would run as the portal.
+   */
+  routes.get(
+    '/clients/documents/:id/open',
+    (request: Request, response: Response, next: NextFunction) => {
+      void documents
+        .open(actorOf(response), idOf(request))
+        .then((found) => {
+          response.set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer');
+
+          if (found === null) {
+            response.status(302).location('download').end();
+            return;
+          }
+
+          response
+            .status(200)
+            .set('Content-Type', PDF)
+            .set('X-Content-Type-Options', 'nosniff')
+            .set('Content-Disposition', dispositionFor(found.document.filename, 'inline'))
+            .send(found.content);
+        })
+        .catch(next);
+    },
+  );
+
+  /**
    * Takes a file off again: whoever attached it, within a day (#281). A POST rather than a DELETE,
    * because nothing is deleted but the bytes: the document stays on the record, saying who took it
    * off and when (CLI 57).
@@ -1221,10 +1268,10 @@ function uploadIn(request: Request): UploadedDocument {
  * `Content-Disposition` with the name in both forms, as leave's: an ASCII one for clients that
  * read only that, and `filename*` for what it was actually called. RFC 6266.
  */
-function dispositionFor(filename: string): string {
+function dispositionFor(filename: string, how: 'attachment' | 'inline' = 'attachment'): string {
   const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
 
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+  return `${how}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
 /** Storage's key stays on the server (CLI 68), and whether it may be opened is worked out here. */

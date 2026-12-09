@@ -1,5 +1,6 @@
 /**
- * What a meeting report is built from: one person's work in a period. #291. Read only.
+ * What a meeting report is built from: one person's work in a period. #291. Read only. A CEO
+ * report reads everybody's at once, the company's pipeline (the user, 9 December 2026).
  *
  * As the user chose on 25 November 2026:
  *
@@ -28,17 +29,22 @@ import type {
 } from './meeting-report.js';
 import type { Outcome } from './opportunity.js';
 import type { PocHealth } from './poc.js';
-import type { Stage } from './stage.js';
+import type { PastStage } from './stage.js';
 
 /** The company's day a moment fell on. */
 const dayOf = (column: string) => sql.raw(`((${column}) AT TIME ZONE 'UTC')::date`);
 
 const nameOf = (alias: string) => sql.raw(`${alias}.first_name || ' ' || ${alias}.last_name`);
 
+/** Theirs, by the column that says whose it is; or, for nobody named, everybody's. */
+const whose = (column: string, personId: string | null) =>
+  personId === null ? sql`TRUE` : sql`${sql.raw(column)} = ${personId}`;
+
 export class ClientsReportContentsRepository {
   constructor(private readonly db: Kysely<Database>) {}
 
-  async of(personId: string, period: Period): Promise<ReportContents> {
+  /** One person's work in a period, or with nobody named, everybody's. */
+  async of(personId: string | null, period: Period): Promise<ReportContents> {
     const [activities, stageMoves, stepsDone, stepsOverdue, pocs] = await Promise.all([
       this.activities(personId, period),
       this.stageMoves(personId, period),
@@ -51,7 +57,10 @@ export class ClientsReportContentsRepository {
   }
 
   /** Oldest first, as they happened. */
-  private async activities(personId: string, { from, to }: Period): Promise<ReportActivity[]> {
+  private async activities(
+    personId: string | null,
+    { from, to }: Period,
+  ): Promise<ReportActivity[]> {
     const { rows } = await sql<{
       id: string;
       happened_on: string;
@@ -71,7 +80,7 @@ export class ClientsReportContentsRepository {
         JOIN clients_client c ON c.id = a.client_id
         LEFT JOIN clients_opportunity o ON o.id = a.opportunity_id
         LEFT JOIN clients_product p ON p.id = o.product_id
-       WHERE a.logged_by = ${personId}
+       WHERE ${whose('a.logged_by', personId)}
          AND a.happened_on BETWEEN ${from}::date AND ${to}::date
        ORDER BY a.happened_on, a.id`.execute(this.db);
 
@@ -87,7 +96,10 @@ export class ClientsReportContentsRepository {
   }
 
   /** Oldest first. */
-  private async stageMoves(personId: string, { from, to }: Period): Promise<ReportStageMove[]> {
+  private async stageMoves(
+    personId: string | null,
+    { from, to }: Period,
+  ): Promise<ReportStageMove[]> {
     const { rows } = await sql<{
       id: string;
       moved_on: string;
@@ -112,7 +124,7 @@ export class ClientsReportContentsRepository {
         JOIN clients_client c ON c.id = o.client_id
         JOIN clients_product p ON p.id = o.product_id
         JOIN employee e ON e.id = s.changed_by
-       WHERE o.owner_id = ${personId}
+       WHERE ${whose('o.owner_id', personId)}
          AND ${dayOf('s.changed_at')} BETWEEN ${from}::date AND ${to}::date
        ORDER BY s.changed_at, s.id`.execute(this.db);
 
@@ -121,8 +133,8 @@ export class ClientsReportContentsRepository {
       movedOn: row.moved_on,
       client: { id: row.client_id, name: row.client_name },
       deal: { id: row.deal_id, product: row.product },
-      from: row.from_stage as Stage | null,
-      to: row.to_stage as Stage,
+      from: row.from_stage as PastStage | null,
+      to: row.to_stage as PastStage,
       outcome: row.to_outcome as Outcome,
       note: row.note,
       by: { id: row.by_id, name: row.by_name },
@@ -130,7 +142,7 @@ export class ClientsReportContentsRepository {
   }
 
   /** Closed in the period, in the order they were closed. */
-  private async stepsDone(personId: string, { from, to }: Period): Promise<ReportStep[]> {
+  private async stepsDone(personId: string | null, { from, to }: Period): Promise<ReportStep[]> {
     return this.steps(
       personId,
       sql`${dayOf('n.done_at')} BETWEEN ${from}::date AND ${to}::date`,
@@ -142,7 +154,7 @@ export class ClientsReportContentsRepository {
    * Open at the end of the period's last day and due before it: made by then, and not closed by
    * then. Longest overdue first.
    */
-  private async stepsOverdue(personId: string, { to }: Period): Promise<ReportStep[]> {
+  private async stepsOverdue(personId: string | null, { to }: Period): Promise<ReportStep[]> {
     return this.steps(
       personId,
       sql`n.due_on < ${to}::date
@@ -152,8 +164,22 @@ export class ClientsReportContentsRepository {
     );
   }
 
+  /**
+   * Open at the end of the period's last day and due then or after, soonest first: what comes next,
+   * for a report's words. Not among what it saves.
+   */
+  async stepsNext(personId: string | null, { to }: Period): Promise<ReportStep[]> {
+    return this.steps(
+      personId,
+      sql`n.due_on >= ${to}::date
+          AND ${dayOf('n.created_at')} <= ${to}::date
+          AND (n.done_at IS NULL OR ${dayOf('n.done_at')} > ${to}::date)`,
+      sql`n.due_on, n.id`,
+    );
+  }
+
   private async steps(
-    personId: string,
+    personId: string | null,
     which: ReturnType<typeof sql>,
     order: ReturnType<typeof sql>,
   ): Promise<ReportStep[]> {
@@ -174,7 +200,7 @@ export class ClientsReportContentsRepository {
         JOIN clients_client c ON c.id = n.client_id
         LEFT JOIN clients_opportunity o ON o.id = n.opportunity_id
         LEFT JOIN clients_product p ON p.id = o.product_id
-       WHERE n.owner_id = ${personId} AND ${which}
+       WHERE ${whose('n.owner_id', personId)} AND ${which}
        ORDER BY ${order}`.execute(this.db);
 
     return rows.map((row) => ({
@@ -192,7 +218,7 @@ export class ClientsReportContentsRepository {
    * deal ends (#287), so it ran in the period where it started by the last day and its deal was
    * still open, or ended on or after the first.
    */
-  private async pocs(personId: string, { from, to }: Period): Promise<ReportPoc[]> {
+  private async pocs(personId: string | null, { from, to }: Period): Promise<ReportPoc[]> {
     const { rows } = await sql<{
       id: string;
       client_id: string;
@@ -214,7 +240,7 @@ export class ClientsReportContentsRepository {
         JOIN clients_client c ON c.id = poc.client_id
         JOIN clients_product_line l ON l.id = poc.line_id
         JOIN clients_opportunity o ON o.poc_id = poc.id
-       WHERE poc.cs_lead_id = ${personId}
+       WHERE ${whose('poc.cs_lead_id', personId)}
          AND poc.started_on <= ${to}::date
          AND (o.ended_on IS NULL OR o.ended_on >= ${from}::date)
        ORDER BY poc.started_on, poc.id`.execute(this.db);

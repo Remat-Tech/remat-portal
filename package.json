@@ -51,6 +51,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
+    "docx": "^9.16.2",
     "express": "^5.2.1",
     "kysely": "^0.29.5",
     "nodemailer": "^9.0.5",

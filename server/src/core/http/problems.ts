@@ -494,18 +494,18 @@ const REFUSED_BY_A_RULE: Readonly<Record<string, number>> = {
    */
   /** Nothing to do. */
   AlreadyAtStage: 409,
-  /** NO_BACKWARD. Ending the deal is the fix. */
-  ContractSignedIsFinal: 409,
+  /** NO_BACKWARD. */
+  ClosedIsFinal: 409,
   /** HAS_POC_REQUIRED. Answering the POC question first is the fix. */
   PocDecisionRequired: 409,
   /** HAS_POC_FIXED. */
   PocDecisionFixed: 409,
-  /** POC_STARTS_IT. Starting the POC is the fix. */
-  PocStartsIt: 409,
+  /** Saying there will be a POC, or moving it to Close, is the fix. */
+  HasNoPoc: 409,
   /** POC_DECIDES. Its POC converting is the fix. */
   PocDecides: 409,
-  /** Moving it to Contract signed first is the fix. */
-  LiveAfterSigning: 409,
+  /** Moving it to Close first is the fix. */
+  ClosesFirst: 409,
   /** #284, CLI 22. GATE_OPEN: ticking the criteria it names is the fix. */
   GateOpen: 409,
   /** Looking again is the fix. */

@@ -83,7 +83,7 @@ export class ClientService {
     /** #277. A client's deals, which its page lists, and what has happened to them (#278). */
     private readonly opportunities: Pick<
       ClientsOpportunityRepository,
-      'of' | 'activityOf' | 'pipeline' | 'companyPipeline'
+      'of' | 'activityOf' | 'pipeline' | 'companyPipeline' | 'won'
     >,
     /** #278. Its notes, each with a heading. */
     private readonly notes: ClientsNoteRepository,
@@ -269,6 +269,25 @@ export class ClientService {
       totals: totalsOf(shown),
       choices: choicesOf(every),
     };
+  }
+
+  /**
+   * Won deals, to be taken through Implementation and Follow up: an associate's own, and for a BD
+   * manager, who manages them all, everybody's (the user, 8 December 2026). Soonest next step
+   * first, as My pipeline. Which deals are listed and no more: anybody with a role reads any deal.
+   */
+  async won(actor: Actor): Promise<PipelineEntry[]> {
+    const access = await this.accessOf(actor);
+    this.guard.enforce(clientsPolicy.read(actor, access));
+
+    /* The policy allows only somebody holding a role, who is always a person. */
+    if (actor.employeeId === null) {
+      throw new Error('Won deals were asked for by nobody.');
+    }
+
+    const everybodys = clientsPolicy.standingOf(access) === 'BD_MANAGER';
+
+    return this.asOfToday(await this.opportunities.won(everybodys ? null : actor.employeeId));
   }
 
   /** Each deal saying whether its next step is overdue, against the company's today. */

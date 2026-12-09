@@ -100,33 +100,48 @@ export function Dialog({
   );
 }
 
-/** A labelled field, its hint, and the server's sentence when it is about this field. */
+/**
+ * A labelled field, and the server's sentence when it is about this field. Any instruction is
+ * behind an info icon beside the label, never in or under the box (the user, 8 December 2026).
+ */
 export function Field({
   label,
   hint,
+  consequence,
   error,
   children,
 }: {
   label: string;
+  /** How to fill it in, behind the info icon. */
   hint?: string;
+  /** What follows from what is in it now, which is always shown. */
+  consequence?: string;
   error?: string;
   children: (ids: { id: string; describedBy: string | undefined }) => ReactNode;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const consequenceId = `${id}-consequence`;
   const errorId = `${id}-error`;
   const describedBy =
-    [hint === undefined ? null : hintId, error === undefined ? null : errorId]
+    [
+      hint === undefined ? null : hintId,
+      consequence === undefined ? null : consequenceId,
+      error === undefined ? null : errorId,
+    ]
       .filter((one) => one !== null)
       .join(' ') || undefined;
 
   return (
     <div className={`clients-field${error === undefined ? '' : ' has-error'}`}>
-      <label htmlFor={id}>{label}</label>
+      <div className="clients-field-head">
+        <label htmlFor={id}>{label}</label>
+        {hint === undefined ? null : <InfoTip id={hintId} about={label} text={hint} />}
+      </div>
       {children({ id, describedBy })}
-      {hint === undefined ? null : (
-        <p id={hintId} className="clients-field-hint">
-          {hint}
+      {consequence === undefined ? null : (
+        <p id={consequenceId} className="clients-field-hint">
+          {consequence}
         </p>
       )}
       {error === undefined ? null : (
@@ -139,20 +154,160 @@ export function Field({
 }
 
 /**
+ * A button that opens a short menu to pick from. A menu button as a screen reader expects one: it
+ * says it has a menu and whether it is open, the arrow keys move between the items, Escape or a
+ * click anywhere else closes it, and focus goes back to the button.
+ */
+export function MenuButton<What extends string>({
+  label,
+  className,
+  disabled = false,
+  items,
+  onPick,
+  children,
+}: {
+  /** What the menu is of, and the button's name for a screen reader. */
+  label: string;
+  className?: string;
+  disabled?: boolean;
+  /** `blocked` is why one cannot be picked, where it cannot. */
+  items: readonly { what: What; label: string; hint?: string; blocked?: string }[];
+  onPick: (what: What) => void;
+  /** What is drawn on the button. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const wrapper = useRef<HTMLDivElement | null>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
+
+  /* A click anywhere outside closes it. */
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const away = (event: MouseEvent) => {
+      if (wrapper.current !== null && !wrapper.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', away);
+
+    return () => {
+      document.removeEventListener('mousedown', away);
+    };
+  }, [open]);
+
+  /* Opened, the first item that can be chosen takes focus, so the keys work straight away. */
+  useEffect(() => {
+    if (open) {
+      wrapper.current
+        ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+        ?.focus();
+    }
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+
+  const move = (from: HTMLElement, step: 1 | -1) => {
+    const enabled = Array.from(
+      wrapper.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ??
+        [],
+    );
+    const at = enabled.indexOf(from as HTMLButtonElement);
+
+    enabled[(at + step + enabled.length) % enabled.length]?.focus();
+  };
+
+  return (
+    <div className="clients-add" ref={wrapper}>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        disabled={disabled}
+        onClick={() => {
+          setOpen((was) => !was);
+        }}
+      >
+        {children}
+      </button>
+
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          className="clients-add-menu"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              close();
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              move(event.target as HTMLElement, event.key === 'ArrowDown' ? 1 : -1);
+            } else if (event.key === 'Tab') {
+              setOpen(false);
+            }
+          }}
+        >
+          {items.map((item) => (
+            <button
+              key={item.what}
+              type="button"
+              role="menuitem"
+              disabled={item.blocked !== undefined}
+              onClick={() => {
+                setOpen(false);
+                onPick(item.what);
+              }}
+            >
+              <span>{item.label}</span>
+              {(item.blocked ?? item.hint) === undefined ? null : (
+                <small>{item.blocked ?? item.hint}</small>
+              )}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * An info icon whose text appears beside it: on hover, on keyboard focus, and on a tap, since a
  * phone has no hover. A screen reader is given the text as the button's description, so it is
  * read whether or not it is shown. Escape, or a tap elsewhere, puts it away.
  */
-export function InfoTip({ text }: { text: string }) {
+export function InfoTip({
+  text,
+  about = 'this page',
+  id,
+}: {
+  text: string;
+  /** What it is about, for a screen reader: a field's label. */
+  about?: string;
+  /** The text's own id, where a field is described by it too. */
+  id?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const tipId = useId();
+  const ownId = useId();
+  const tipId = id ?? ownId;
 
   return (
     <span className={`clients-info${open ? ' is-open' : ''}`}>
       <button
         type="button"
         className="clients-info-button"
-        aria-label="About this page"
+        aria-label={`About ${about}`}
         aria-describedby={tipId}
         aria-expanded={open}
         onClick={() => {
@@ -162,7 +317,9 @@ export function InfoTip({ text }: { text: string }) {
           setOpen(false);
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          if (event.key === 'Escape' && open) {
+            /* The tip alone, not the dialog it is in. */
+            event.preventDefault();
             setOpen(false);
           }
         }}

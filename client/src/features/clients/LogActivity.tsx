@@ -13,7 +13,6 @@ import {
   correctActivity,
   type Currency,
   DOCUMENT_ACCEPT,
-  documentDownloadPath,
   isNotSignedIn,
   logActivity,
   type NextStepDetails,
@@ -24,7 +23,8 @@ import { day, money } from '../../format';
 import { Icon, type IconName } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { amountAsTyped, OUTCOME } from './Deals';
-import { Dialog, DialogFoot, Field, useSending } from './ui';
+import { DocumentLink } from './AttachFile';
+import { Dialog, DialogFoot, Field, InfoTip, useSending } from './ui';
 
 /**
  * Logging a call, meeting, demo, proposal, financials or note with a client, and what happens next,
@@ -250,7 +250,7 @@ export function LogActivityDialog({
         {financials ? (
           <Field
             label="Amount"
-            hint="Becomes the deal's value. What it was before is kept in its history."
+            hint="Numbers only, without commas. It becomes the deal's value, and what it was before is kept in its history."
             error={sending.errorFor('amount')}
           >
             {({ id, describedBy }) => (
@@ -270,7 +270,6 @@ export function LogActivityDialog({
                   id={id}
                   inputMode="decimal"
                   value={amount}
-                  placeholder="75600"
                   autoComplete="off"
                   required
                   aria-describedby={describedBy}
@@ -286,7 +285,11 @@ export function LogActivityDialog({
 
         {/* ------------------------------------------------------------- with whom */}
 
-        <Field label={sent ? 'Sent to' : 'With'} error={sending.errorFor('withWhom')}>
+        <Field
+          label={sent ? 'Sent to' : 'With'}
+          hint={sent ? undefined : 'Who was there.'}
+          error={sending.errorFor('withWhom')}
+        >
           {({ id, describedBy }) => (
             <>
               <input
@@ -294,7 +297,6 @@ export function LogActivityDialog({
                 value={withWhom}
                 maxLength={200}
                 autoComplete="off"
-                placeholder={people[0] ?? 'Who was there'}
                 aria-describedby={describedBy}
                 disabled={sending.busy}
                 onChange={(event) => {
@@ -332,14 +334,17 @@ export function LogActivityDialog({
 
         {/* -------------------------------------------------------- what came of it */}
 
-        <Field label="What came of it" error={sending.errorFor('outcome')}>
+        <Field
+          label="What came of it"
+          hint="What was agreed, what they asked for, and what is in the way."
+          error={sending.errorFor('outcome')}
+        >
           {({ id, describedBy }) => (
             <textarea
               id={id}
               value={outcome}
               rows={3}
               maxLength={4000}
-              placeholder="What was agreed, what they asked for, what is in the way"
               aria-describedby={describedBy}
               disabled={sending.busy}
               onChange={(event) => {
@@ -353,12 +358,9 @@ export function LogActivityDialog({
 
         {correcting === undefined ? (
           <Field
-            label={sent ? (financials ? 'The financials' : 'The proposal') : 'Files'}
-            hint={
-              loggedId === null
-                ? 'Optional. PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB each.'
-                : 'It is logged. Saving again attaches what is left here.'
-            }
+            label={`${sent ? (financials ? 'The financials' : 'The proposal') : 'Files'} (optional)`}
+            hint={FILES_TAKEN}
+            consequence={loggedId === null ? undefined : STILL_TO_ATTACH}
             error={sending.errorFor('file') ?? sending.errorFor('filename')}
           >
             {({ id, describedBy }) => (
@@ -657,11 +659,11 @@ function NextStepFields({
   return (
     <>
       <Field
-        label="What happens next"
+        label="What next"
         hint={
           optional
-            ? 'Leave it blank if nothing is planned. Somebody outside the team? Name them here.'
-            : 'Somebody outside the team? Name them here.'
+            ? 'For example, send the revised proposal. Name anybody outside the team here. Leave it blank if nothing is planned.'
+            : 'For example, send the revised proposal. Name anybody outside the team here.'
         }
         error={errorFor('description')}
       >
@@ -671,7 +673,6 @@ function NextStepFields({
             value={value.description}
             maxLength={300}
             autoComplete="off"
-            placeholder="Send the revised proposal"
             aria-describedby={describedBy}
             disabled={busy}
             onChange={(event) => {
@@ -742,8 +743,8 @@ function NextStepFields({
 
 /**
  * Logging an activity as a page of its own, as the mockup draws it: which client and which of its
- * deals, what happened, when, what came of it, the file, and then what. Reached from My pipeline's
- * "Log an activity", choosing the client here, and from a client's page with the client chosen.
+ * deals, what happened, when, what came of it, the file, and then what. Reached from the head of
+ * Clients, "Log an activity", choosing the client here, and from a client's page with the client chosen.
  * Saving goes back to where it was opened from.
  *
  * For a proposal or the financials, the proposals and financials sent to clients of the same type
@@ -752,11 +753,14 @@ function NextStepFields({
 export function LogActivityPage({
   clientId: startingClient = null,
   dealId: startingDeal = null,
+  home,
   onSignedOut,
 }: {
-  /** The client it was opened on, or null where it was opened from My pipeline. */
+  /** The client it was opened on, or null where it was opened from the head of Clients. */
   clientId?: string | null;
   dealId?: string | null;
+  /** Where it goes back to without a client: My pipeline, or the company's for a BD manager. */
+  home: { href: string; label: string };
   onSignedOut: () => void;
 }) {
   const [clients, setClients] = useState<ClientSummary[] | undefined>(undefined);
@@ -766,7 +770,7 @@ export function LogActivityPage({
 
   const back =
     startingClient === null
-      ? { href: '#/clients', label: 'Back to My pipeline' }
+      ? { href: home.href, label: `Back to ${home.label}` }
       : {
           href: `#/clients/client/${startingClient}`,
           label: `Back to ${client?.id === startingClient ? client.name : 'the client'}`,
@@ -1009,8 +1013,8 @@ function LogActivityForm({
               label="Amount in the financials"
               hint={
                 chosen === undefined
-                  ? 'This becomes the value on the deal.'
-                  : `This becomes the value on the ${chosen.product.name} opportunity.`
+                  ? 'Numbers only, without commas. This becomes the value on the deal.'
+                  : `Numbers only, without commas. This becomes the value on the ${chosen.product.name} opportunity.`
               }
               error={sending.errorFor('amount')}
             >
@@ -1031,7 +1035,6 @@ function LogActivityForm({
                     id={id}
                     inputMode="decimal"
                     value={amount}
-                    placeholder="190000"
                     autoComplete="off"
                     required
                     aria-describedby={describedBy}
@@ -1047,7 +1050,7 @@ function LogActivityForm({
             <WithWhom
               label={sent ? 'Sent to' : 'With'}
               value={withWhom}
-              placeholder={people[0] ?? 'Who was there'}
+              hint={sent ? undefined : 'Who was there.'}
               disabled={fixed}
               error={sending.errorFor('withWhom')}
               onChange={setWithWhom}
@@ -1059,7 +1062,6 @@ function LogActivityForm({
           <WithWhom
             label="Sent to"
             value={withWhom}
-            placeholder={people[0] ?? 'Who they went to'}
             disabled={fixed}
             error={sending.errorFor('withWhom')}
             onChange={setWithWhom}
@@ -1090,14 +1092,17 @@ function LogActivityForm({
           </div>
         )}
 
-        <Field label="What came of it" error={sending.errorFor('outcome')}>
+        <Field
+          label="What came of it"
+          hint="What was agreed, what they asked for, and what is in the way."
+          error={sending.errorFor('outcome')}
+        >
           {({ id, describedBy }) => (
             <textarea
               id={id}
               value={outcome}
               rows={3}
               maxLength={4000}
-              placeholder="What was agreed, what they asked for, what is in the way"
               aria-describedby={describedBy}
               disabled={fixed}
               onChange={(event) => {
@@ -1110,9 +1115,19 @@ function LogActivityForm({
         {/* ------------------------------------------------------------- the file */}
 
         <div className="clients-field">
-          <span className="clients-field-label">
-            {financials ? 'The financials' : sent ? 'The proposal itself' : 'Files (optional)'}
-          </span>
+          <div className="clients-field-head">
+            <span className="clients-field-label">
+              {financials ? 'The financials' : sent ? 'The proposal itself' : 'Files (optional)'}
+            </span>
+            <InfoTip
+              about="the files"
+              text={
+                sent
+                  ? `Every proposal is different, so the file is the only record of what was offered. ${FILES_TAKEN}`
+                  : FILES_TAKEN
+              }
+            />
+          </div>
           <label className="clients-dropzone">
             <Icon name="clip" />
             <span>
@@ -1123,13 +1138,7 @@ function LogActivityForm({
                     ? 'Attach the document you sent'
                     : 'Attach anything that goes with it'}
               </strong>
-              <small>
-                {loggedId !== null
-                  ? 'It is logged. Saving again attaches what is left here.'
-                  : sent
-                    ? 'Every proposal is different, so the file is the only record of what was offered.'
-                    : 'PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB each.'}
-              </small>
+              {loggedId === null ? null : <small>{STILL_TO_ATTACH}</small>}
             </span>
             <span className="clients-dropzone-button">Choose a file</span>
             <input
@@ -1154,7 +1163,6 @@ function LogActivityForm({
 
         {loggedId === null ? (
           <div className="clients-log-then">
-            <span className="clients-field-label">And then what</span>
             <NextStepFields
               client={client}
               value={step}
@@ -1164,10 +1172,6 @@ function LogActivityForm({
               optional
               onSignedOut={onSignedOut}
             />
-            <p className="clients-field-hint">
-              This is the one field that does the work. It puts the deal at the top of the pipeline
-              on the day, and chases whoever&rsquo;s it is if the day passes.
-            </p>
           </div>
         ) : null}
 
@@ -1210,31 +1214,36 @@ const SENT_NAME: Partial<Record<ActivityKind, string>> = {
   FINANCIALS: 'Financials sent',
 };
 
+/** The files that may be attached. */
+const FILES_TAKEN = 'PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB each.';
+
+/** Where the activity was logged and a file was not attached. */
+const STILL_TO_ATTACH = 'It is logged. Saving again attaches what is left here.';
+
 /** Who it was with, or who it was sent to. */
 function WithWhom({
   label,
+  hint,
   value,
-  placeholder,
   disabled,
   error,
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: string;
-  placeholder: string;
   disabled: boolean;
   error: string | undefined;
   onChange: (withWhom: string) => void;
 }) {
   return (
-    <Field label={label} error={error}>
+    <Field label={label} hint={hint} error={error}>
       {({ id, describedBy }) => (
         <input
           id={id}
           value={value}
           maxLength={200}
           autoComplete="off"
-          placeholder={placeholder}
           aria-describedby={describedBy}
           disabled={disabled}
           onChange={(event) => {
@@ -1306,9 +1315,7 @@ function PastForTheSame({
             {one.files
               .filter((file) => file.downloadable)
               .map((file) => (
-                <a key={file.id} href={documentDownloadPath(file.id)}>
-                  {file.filename}
-                </a>
+                <DocumentLink key={file.id} file={file} />
               ))}
           </li>
         ))}

@@ -1,13 +1,13 @@
 /**
- * A POC: up to ten weeks, free, under the signed contract, for one deal. #285, Clients SRS CLI 27
+ * A POC: up to ten weeks, free, before the contract is signed, for one deal. #285, Clients SRS CLI 27
  * to CLI 34, TDD 4.3, TDD 6.
  *
- * **Signing the contract starts it** (the user, 19 November 2026, over SRS CLI 28 and CLI 31,
- * which put a Pre-POC wait between the two). A deal with a POC moved to Contract signed goes on
- * into its POC there and then; nothing about a POC is ever "not started".
+ * **Moving its deal to POC starts it** (the user, 8 December 2026; until then signing the contract
+ * did). Its pre-POC gates are ticked before that, so nothing about a POC is ever "not started". The
+ * contract is signed after it, at Close, which its converting moves the deal to.
  *
  * **One deal per POC** (the user, 20 November 2026, over CLI 27's "one or more"). A second deal
- * for the same client and line signed later starts a POC of its own.
+ * for the same client and line moved to POC later starts a POC of its own.
  *
  * The clock's numbers are here and nowhere else (TDD 6.2): the tracker guide and the POC SOPs
  * disagree about the weeks (SRS 17, item 4), and settling that is a change to this file. Phase,
@@ -525,7 +525,7 @@ export interface PocOfADeal {
   csLead: Person;
 }
 
-/** The POC a deal's signing starts, as the repository writes it. */
+/** The POC that moving a deal to POC starts, as the repository writes it. */
 export interface NewPoc {
   /** Who runs it: the owner of the deal that started it (#279, #285). */
   csLeadId: string;

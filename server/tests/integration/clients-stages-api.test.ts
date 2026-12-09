@@ -153,7 +153,7 @@ async function nameOf(employeeId: string): Promise<string> {
   return rows[0].name;
 }
 
-/** Puts a deal straight into a POC of its own, as signing its contract does (#285). */
+/** Puts a deal straight into a POC of its own, as moving it there does (#285). */
 async function intoItsPoc(id: string): Promise<void> {
   await intoAPoc(admin, id);
 }
@@ -161,9 +161,9 @@ async function intoItsPoc(id: string): Promise<void> {
 /* --------------------------------------------------------------- the whole ladder */
 
 describe('the ladder, without a POC', () => {
-  /* CLI 18 to CLI 26, AC L04. Done when: a deal without a POC can go from Discovery to Live and
-     shows as won. */
-  it('takes a deal from Discovery to Live, wins it, and adds its product to the client', async () => {
+  /* The user, 8 December 2026: won at Close, then on to Implementation and Follow up, which adds
+     its product to what the client uses. */
+  it('takes a deal from Discovery to Follow up, won at Close, its product added at the end', async () => {
     const deal = await aDeal();
     expect(deal).toMatchObject({
       stage: 'DISCOVERY',
@@ -172,31 +172,43 @@ describe('the ladder, without a POC', () => {
       endedOn: null,
     });
 
-    for (const stage of ['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION']) {
+    for (const stage of ['QUALIFICATION', 'PROPOSAL', 'DEMO', 'NEGOTIATION']) {
       expect(await moved(associate, deal.id, stage)).toMatchObject({ stage, outcome: 'OPEN' });
     }
     expect((await answerPoc(associate, deal.id, false)).status).toBe(200);
-    expect(await moved(associate, deal.id, 'CONTRACT_SIGNED')).toMatchObject({
-      stage: 'CONTRACT_SIGNED',
-      outcome: 'OPEN',
-      hasPoc: false,
-    });
 
-    const won = await moved(associate, deal.id, 'LIVE');
-    expect(won).toMatchObject({
-      stage: 'LIVE',
-      outcome: 'WON',
-      hasPoc: false,
-      endedOn: PINNED_DATE,
-      may: { change: false, move: false, decidePoc: false },
-    });
-
-    const page = (await (
-      await app.send('GET', `/api/clients/clients/${adb}`, associate)
-    ).json()) as {
-      products: { productName: string; sinceOn: string; endedOn: string | null; wonBy: string }[];
+    const used = async () => {
+      const response = await app.send('GET', `/api/clients/clients/${adb}`, associate);
+      return (
+        (await response.json()) as {
+          products: {
+            productName: string;
+            sinceOn: string;
+            endedOn: string | null;
+            wonBy: string;
+          }[];
+        }
+      ).products;
     };
-    expect(page.products).toEqual([
+
+    for (const stage of ['CLOSE', 'IMPLEMENTATION']) {
+      expect(await moved(associate, deal.id, stage)).toMatchObject({
+        stage,
+        outcome: 'WON',
+        hasPoc: false,
+        endedOn: PINNED_DATE,
+        may: { change: false, move: true, decidePoc: false, lose: false, reassign: false },
+      });
+      expect(await used()).toEqual([]);
+    }
+
+    expect(await moved(associate, deal.id, 'FOLLOW_UP')).toMatchObject({
+      stage: 'FOLLOW_UP',
+      outcome: 'WON',
+      endedOn: PINNED_DATE,
+      may: { change: false, move: false },
+    });
+    expect(await used()).toEqual([
       expect.objectContaining({
         productName: 'CreditStudio',
         sinceOn: PINNED_DATE,
@@ -246,14 +258,18 @@ describe('the ladder, without a POC', () => {
   it('records the win in the history', async () => {
     const deal = await aDeal();
     await answerPoc(associate, deal.id, false);
-    await moved(associate, deal.id, 'CONTRACT_SIGNED');
-    await moved(associate, deal.id, 'LIVE');
+    await moved(associate, deal.id, 'CLOSE');
+    await moved(associate, deal.id, 'IMPLEMENTATION', 'Kick-off on Monday');
 
-    expect((await stagesOf(deal.id))[0]).toMatchObject({
-      fromStage: 'CONTRACT_SIGNED',
-      toStage: 'LIVE',
-      toOutcome: 'WON',
-    });
+    expect((await stagesOf(deal.id)).slice(0, 2)).toMatchObject([
+      {
+        fromStage: 'CLOSE',
+        toStage: 'IMPLEMENTATION',
+        toOutcome: 'WON',
+        note: 'Kick-off on Monday',
+      },
+      { fromStage: 'DISCOVERY', toStage: 'CLOSE', toOutcome: 'WON' },
+    ]);
   });
 });
 
@@ -281,11 +297,11 @@ describe('moving a deal forward', () => {
   });
 
   /* CLI 19, HAS_POC_REQUIRED. */
-  it('to Contract signed or beyond needs the POC question answered first', async () => {
+  it('to POC or Close needs the POC question answered first', async () => {
     const deal = await aDeal();
     await moved(associate, deal.id, 'NEGOTIATION');
 
-    for (const stage of ['CONTRACT_SIGNED', 'LIVE']) {
+    for (const stage of ['POC', 'CLOSE']) {
       expect(await refused(await move(associate, deal.id, { toStage: stage }), 409)).toEqual({
         error: 'PocDecisionRequired',
         message: expect.stringMatching(/^Say whether there will be a POC before moving the deal/),
@@ -295,29 +311,29 @@ describe('moving a deal forward', () => {
     expect((await find(deal.id)).stage).toBe('NEGOTIATION');
   });
 
-  /* CLI 24. */
-  it('to Live is only from Contract signed', async () => {
+  it('to Implementation or Follow up is only from Close', async () => {
     const deal = await aDeal();
     await answerPoc(associate, deal.id, false);
     await moved(associate, deal.id, 'NEGOTIATION');
 
-    expect(await refused(await move(associate, deal.id, { toStage: 'LIVE' }), 409)).toMatchObject({
-      error: 'LiveAfterSigning',
-      field: 'toStage',
-    });
+    for (const stage of ['IMPLEMENTATION', 'FOLLOW_UP']) {
+      expect(await refused(await move(associate, deal.id, { toStage: stage }), 409)).toMatchObject({
+        error: 'ClosesFirst',
+        field: 'toStage',
+      });
+    }
   });
 
-  /* CLI 31, POC_STARTS_IT. Signing its contract is the way in (#285). */
-  it('to POC is never by hand: signing the contract starts the POC', async () => {
+  it('to POC is only for a deal that will have one', async () => {
     const deal = await aDeal();
-    await answerPoc(associate, deal.id, true);
+    await answerPoc(associate, deal.id, false);
     await moved(associate, deal.id, 'NEGOTIATION');
 
     expect(await refused(await move(associate, deal.id, { toStage: 'POC' }), 409)).toEqual({
-      error: 'PocStartsIt',
+      error: 'HasNoPoc',
       message:
-        'The CreditStudio deal goes into its POC when its contract is signed. Move it to ' +
-        'Contract signed instead.',
+        'The CreditStudio deal has no POC. Say there will be one to move it there, or move it ' +
+        'to Close.',
       field: 'toStage',
     });
     expect((await find(deal.id)).stage).toBe('NEGOTIATION');
@@ -353,7 +369,7 @@ describe('moving a deal forward', () => {
 
 describe('moving a deal back', () => {
   /* CLI 21, AC L07. */
-  it('before Contract signed, is allowed with a note, which is kept', async () => {
+  it('before its POC or Close, is allowed with a note, which is kept', async () => {
     const deal = await aDeal();
     await moved(associate, deal.id, 'PROPOSAL');
 
@@ -386,10 +402,10 @@ describe('moving a deal back', () => {
   });
 
   /* CLI 21, NO_BACKWARD, AC L06. */
-  it('from Contract signed onward, is refused, with a note or without', async () => {
+  it('once closed, is refused, with a note or without', async () => {
     const deal = await aDeal();
     await answerPoc(associate, deal.id, false);
-    await moved(associate, deal.id, 'CONTRACT_SIGNED');
+    await moved(associate, deal.id, 'CLOSE');
 
     for (const as of [associate, bdManager]) {
       expect(
@@ -397,33 +413,33 @@ describe('moving a deal back', () => {
           await move(as, deal.id, { toStage: 'PROPOSAL', note: 'Legal want changes' }),
           409,
         ),
-      ).toMatchObject({ error: 'ContractSignedIsFinal', field: 'toStage' });
+      ).toMatchObject({ error: 'ClosedIsFinal', field: 'toStage' });
     }
-    expect((await find(deal.id)).stage).toBe('CONTRACT_SIGNED');
+    expect((await find(deal.id)).stage).toBe('CLOSE');
   });
 });
 
 /* ------------------------------------------------------------------- with a POC */
 
 describe('a deal with a POC', () => {
-  /* CLI 24, AC L05, POC_DECIDES. Done when: moving a POC deal to Live by hand is refused. */
-  it('is never moved to Live by hand, before its contract is signed or from its POC', async () => {
+  /* CLI 24, AC L05, POC_DECIDES. */
+  it('is never closed by hand, before its POC or from it', async () => {
     const deal = await aDeal();
     await answerPoc(associate, deal.id, true);
     await moved(associate, deal.id, 'NEGOTIATION');
 
     for (const as of [associate, bdManager]) {
-      expect(await refused(await move(as, deal.id, { toStage: 'LIVE' }), 409)).toEqual({
+      expect(await refused(await move(as, deal.id, { toStage: 'CLOSE' }), 409)).toEqual({
         error: 'PocDecides',
         message:
-          'The CreditStudio deal has a POC, so it goes live only by its POC converting. It is ' +
+          'The CreditStudio deal has a POC, so it closes only by its POC converting. It is ' +
           'not moved there by hand.',
         field: 'toStage',
       });
     }
 
     await intoItsPoc(deal.id);
-    expect(await refused(await move(bdManager, deal.id, { toStage: 'LIVE' }), 409)).toMatchObject({
+    expect(await refused(await move(bdManager, deal.id, { toStage: 'CLOSE' }), 409)).toMatchObject({
       error: 'PocDecides',
     });
     expect(await find(deal.id)).toMatchObject({ stage: 'POC', outcome: 'OPEN' });
@@ -455,8 +471,8 @@ describe("a deal's checklist", () => {
   }
 
   /* #284, CLI 40: the criteria and gates as the deal leaves Discovery, the phase checks as its
-     contract is signed and its POC made. */
-  it('is copied onto the deal as it leaves Discovery, and onto its POC at signing', async () => {
+     POC starts. */
+  it('is copied onto the deal as it leaves Discovery, and onto its POC as it starts', async () => {
     const deal = await aDeal(associate, 'Federation');
 
     await moved(associate, deal.id, 'PROPOSAL');
@@ -465,8 +481,7 @@ describe("a deal's checklist", () => {
     await tickEveryCheck(admin, deal.id);
     await answerPoc(associate, deal.id, true);
     await moved(associate, deal.id, 'NEGOTIATION');
-    const signed = await moved(associate, deal.id, 'CONTRACT_SIGNED');
-    expect(signed.stage).toBe('POC');
+    expect((await moved(associate, deal.id, 'POC')).stage).toBe('POC');
 
     const { rows } = await admin.query<{ poc_id: string }>(
       'SELECT poc_id FROM clients_opportunity WHERE id = $1',
@@ -533,8 +548,7 @@ describe('the qualification gate', () => {
 
     expect(await moved(associate, deal.id, 'NEGOTIATION')).toMatchObject({ openCriteria: [] });
     await answerPoc(associate, deal.id, false);
-    await moved(associate, deal.id, 'CONTRACT_SIGNED');
-    expect(await moved(associate, deal.id, 'LIVE')).toMatchObject({ outcome: 'WON' });
+    expect(await moved(associate, deal.id, 'CLOSE')).toMatchObject({ outcome: 'WON' });
   });
 
   /* CLI 41, SRS §17: the review meetings and POC set-up are asked only of a deal with a POC, and
@@ -561,9 +575,9 @@ describe('the qualification gate', () => {
     expect(await moved(associate, deal.id, 'NEGOTIATION')).toMatchObject({ openCriteria: [] });
 
     await answerPoc(associate, deal.id, true);
-    expect(
-      await refused(await move(associate, deal.id, { toStage: 'CONTRACT_SIGNED' }), 409),
-    ).toMatchObject({ error: 'GateOpen' });
+    expect(await refused(await move(associate, deal.id, { toStage: 'POC' }), 409)).toMatchObject({
+      error: 'GateOpen',
+    });
   });
 
   /* The user, 24 November 2026: at Discovery it has no checklist yet, so it is sent there first. */
@@ -600,15 +614,15 @@ describe('the pre-POC gate', () => {
     return rows[0].poc_id;
   }
 
-  /* CLI 23, #284, #285: signing starts the POC, so the gates come before it. */
-  it('holds the signing of a deal with a POC, naming every gate open, and starts no POC', async () => {
+  /* CLI 23, #284: moving to POC starts it, so the gates come first. */
+  it('holds a deal from its POC, naming every gate open, and starts no POC', async () => {
     const deal = await atNegotiation(true);
 
-    const problem = await refused(await move(associate, deal, { toStage: 'CONTRACT_SIGNED' }), 409);
+    const problem = await refused(await move(associate, deal, { toStage: 'POC' }), 409);
     expect(problem).toMatchObject({ error: 'GateOpen', field: 'toStage' });
     expect(problem.message).toBe(
-      'The Federation deal goes to Contract signed once its pre-POC gates are ticked, since ' +
-        'signing starts its POC. Still to tick: Pricing shared; User list final; Metrics agreed; ' +
+      'The Federation deal goes to POC once its pre-POC gates are ticked. ' +
+        'Still to tick: Pricing shared; User list final; Metrics agreed; ' +
         'Communication audit done; Week 6 midpoint review booked; IT and infrastructure ' +
         'confirmed; Teams integration scoped; Client Intelligence Document on file.',
     );
@@ -616,15 +630,15 @@ describe('the pre-POC gate', () => {
     expect(await pocOf(deal)).toBeNull();
 
     await tickEveryCheck(admin, deal, ['PRE_POC']);
-    expect(await moved(associate, deal, 'CONTRACT_SIGNED')).toMatchObject({ stage: 'POC' });
+    expect(await moved(associate, deal, 'POC')).toMatchObject({ stage: 'POC' });
     expect(await pocOf(deal)).not.toBeNull();
   });
 
   it('asks nothing of a deal without a POC', async () => {
     const deal = await atNegotiation(false);
 
-    expect(await moved(associate, deal, 'CONTRACT_SIGNED')).toMatchObject({
-      stage: 'CONTRACT_SIGNED',
+    expect(await moved(associate, deal, 'CLOSE')).toMatchObject({
+      stage: 'CLOSE',
       openGates: expect.any(Array) as unknown,
     });
   });
@@ -644,12 +658,9 @@ describe('the pre-POC gate', () => {
       ).status,
     ).toBe(200);
 
-    const { message } = await refused(
-      await move(associate, deal, { toStage: 'CONTRACT_SIGNED' }),
-      409,
-    );
+    const { message } = await refused(await move(associate, deal, { toStage: 'POC' }), 409);
     expect(message).toMatch(
-      /^The Federation deal goes to Contract signed once its qualification criteria and pre-POC gates are ticked\. Criteria still to tick: Point person identified\. Gates still to tick: Pricing shared; /,
+      /^The Federation deal goes to POC once its qualification criteria and pre-POC gates are ticked\. Criteria still to tick: Point person identified\. Gates still to tick: Pricing shared; /,
     );
   });
 });
@@ -658,7 +669,7 @@ describe('the pre-POC gate', () => {
 
 describe('whether a deal will have a POC', () => {
   /* CLI 19. */
-  it('is answered, and changed, as often as needed until the contract is signed', async () => {
+  it('is answered, and changed, as often as needed until it starts', async () => {
     const deal = await aDeal();
 
     for (const answer of [true, false, null, true]) {
@@ -679,15 +690,16 @@ describe('whether a deal will have a POC', () => {
   });
 
   /* CLI 19, HAS_POC_FIXED. */
-  it('is settled once the contract is signed', async () => {
+  it('is settled once it starts', async () => {
     const deal = await aDeal();
     await answerPoc(associate, deal.id, true);
-    await moved(associate, deal.id, 'CONTRACT_SIGNED');
+    await moved(associate, deal.id, 'POC');
 
     for (const answer of [false, null]) {
       expect(await refused(await answerPoc(bdManager, deal.id, answer), 409)).toEqual({
         error: 'PocDecisionFixed',
-        message: 'The CreditStudio contract is signed, so whether there is a POC is settled.',
+        message:
+          'The CreditStudio deal is in its POC or closed, so whether there is a POC is settled.',
         field: 'hasPoc',
       });
     }
@@ -719,20 +731,29 @@ describe('a won deal', () => {
   async function won(): Promise<DealJson> {
     const deal = await aDeal();
     await answerPoc(associate, deal.id, false);
-    await moved(associate, deal.id, 'CONTRACT_SIGNED');
 
-    return moved(associate, deal.id, 'LIVE');
+    return moved(associate, deal.id, 'CLOSE');
   }
 
   /* CLI 55, CLI 56. */
-  it('moves no further, and is kept as it ended', async () => {
+  it('moves on and never back, and is otherwise kept as it ended', async () => {
     const deal = await won();
 
     expect(
       await refused(await move(bdManager, deal.id, { toStage: 'NEGOTIATION', note: 'Oops' }), 409),
+    ).toMatchObject({ error: 'ClosedIsFinal' });
+    expect(
+      await refused(
+        await app.send('PATCH', `/api/clients/opportunities/${deal.id}`, bdManager, {
+          probability: 10,
+        }),
+        409,
+      ),
     ).toMatchObject({ error: 'OpportunityEnded' });
-    /* Opened, signed, won: nothing after. */
-    expect(await stagesOf(deal.id)).toHaveLength(3);
+    /* Opened, and won: nothing after. */
+    expect(await stagesOf(deal.id)).toHaveLength(2);
+
+    expect(await moved(bdManager, deal.id, 'FOLLOW_UP')).toMatchObject({ outcome: 'WON' });
   });
 
   /* CLI 11, CLI 56. Its product is free for another deal. */
@@ -751,6 +772,7 @@ describe('a won deal', () => {
     );
 
     const deal = await won();
+    await moved(associate, deal.id, 'FOLLOW_UP');
 
     const { rows } = await admin.query(
       `SELECT since_on::text, ended_on, won_by FROM clients_client_product
@@ -767,7 +789,8 @@ describe('a won deal', () => {
       [adb, products.CreditStudio],
     );
 
-    await won();
+    const deal = await won();
+    await moved(associate, deal.id, 'FOLLOW_UP');
 
     const { rows } = await admin.query(
       `SELECT since_on::text, ended_on, won_by FROM clients_client_product
@@ -798,13 +821,8 @@ describe('where a deal could be moved', () => {
         why: 'This CreditStudio deal is at Proposal already.',
         needsNote: false,
       },
+      { stage: 'DEMO', open: true, why: null, needsNote: false },
       { stage: 'NEGOTIATION', open: true, why: null, needsNote: false },
-      {
-        stage: 'CONTRACT_SIGNED',
-        open: false,
-        why: 'Say whether there will be a POC before moving the deal to Contract signed.',
-        needsNote: false,
-      },
       {
         stage: 'POC',
         open: false,
@@ -812,9 +830,21 @@ describe('where a deal could be moved', () => {
         needsNote: false,
       },
       {
-        stage: 'LIVE',
+        stage: 'CLOSE',
         open: false,
-        why: 'Say whether there will be a POC before moving the deal to Live.',
+        why: 'Say whether there will be a POC before moving the deal to Close.',
+        needsNote: false,
+      },
+      {
+        stage: 'IMPLEMENTATION',
+        open: false,
+        why: 'The CreditStudio deal goes to Implementation once it has closed. Move it to Close first.',
+        needsNote: false,
+      },
+      {
+        stage: 'FOLLOW_UP',
+        open: false,
+        why: 'The CreditStudio deal goes to Follow up once it has closed. Move it to Close first.',
         needsNote: false,
       },
     ]);

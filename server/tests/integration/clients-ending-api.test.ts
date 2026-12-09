@@ -169,7 +169,7 @@ async function stagesOf(id: string): Promise<{ fromStage: string; toStage: strin
   return ((await response.json()) as { stages: { fromStage: string; toStage: string }[] }).stages;
 }
 
-/** Puts a deal straight into a POC of its own, as signing its contract does (#285). */
+/** Puts a deal straight into a POC of its own, as moving it there does (#285). */
 async function intoItsPoc(id: string): Promise<void> {
   await intoAPoc(admin, id);
 }
@@ -230,24 +230,20 @@ describe('marking a deal lost', () => {
     });
   });
 
-  /* CLI 51. Any time before its POC starts: from Discovery, and from Contract signed with no POC.
-     A deal with a POC is in it from its signing (#285), so it never waits at Contract signed. */
+  /* CLI 51. Any time before its POC starts or it closes: from Discovery to Negotiation. */
   it('may be done at any stage before its POC starts', async () => {
     const early = await aDeal();
     expect((await lost(associate, early.id, { reasonId: lostFor['Went quiet'] })).stage).toBe(
       'DISCOVERY',
     );
 
-    const signed = await aDeal(associate, 'Cloud9');
-    await app.send('PATCH', `/api/clients/opportunities/${signed.id}`, associate, {
-      hasPoc: false,
-    });
+    const late = await aDeal(associate, 'Cloud9');
     /* #284. Past its qualification criteria, which Cloud9's line has. */
-    await moved(signed.id, 'QUALIFICATION');
-    await tickEveryCheck(admin, signed.id);
-    await moved(signed.id, 'CONTRACT_SIGNED');
-    expect(await lost(associate, signed.id, { reasonId: lostFor['Not a fit'] })).toMatchObject({
-      stage: 'CONTRACT_SIGNED',
+    await moved(late.id, 'QUALIFICATION');
+    await tickEveryCheck(admin, late.id);
+    await moved(late.id, 'NEGOTIATION');
+    expect(await lost(associate, late.id, { reasonId: lostFor['Not a fit'] })).toMatchObject({
+      stage: 'NEGOTIATION',
       outcome: 'LOST',
     });
   });
@@ -287,8 +283,7 @@ describe('marking a deal lost', () => {
     await app.send('PATCH', `/api/clients/opportunities/${won.id}`, associate, { hasPoc: false });
     await moved(won.id, 'QUALIFICATION');
     await tickEveryCheck(admin, won.id);
-    await moved(won.id, 'CONTRACT_SIGNED');
-    await moved(won.id, 'LIVE');
+    await moved(won.id, 'CLOSE');
     expect(
       await refused(await lose(associate, won.id, { reasonId: lostFor.Price }), 409),
     ).toMatchObject({ error: 'OpportunityEnded' });
@@ -488,7 +483,7 @@ describe('a deal in a started POC', () => {
     expect(
       await refused(await lose(associate, deal.id, { reasonId: lostFor.Price }), 409),
     ).toMatchObject({ error: 'PocEndsIt' });
-    for (const toStage of ['LIVE', 'CONTRACT_SIGNED', 'DISCOVERY']) {
+    for (const toStage of ['CLOSE', 'NEGOTIATION', 'DISCOVERY']) {
       expect(
         (
           await app.send('POST', `/api/clients/opportunities/${deal.id}/stage`, bdManager, {
@@ -505,29 +500,39 @@ describe('a deal in a started POC', () => {
     });
   });
 
-  /* CLI 48, CLI 49, CLI 25. Converted: Live, won, and its product added to the client. */
-  it('ends converted: won at Live, its product added to what the client uses', async () => {
+  /* CLI 48, CLI 49. Converted: closed and won. Its product waits for Follow up, when it has been
+     implemented (the user, 8 December 2026). */
+  it('ends converted: won at Close, its product on what the client uses from Follow up', async () => {
     const deal = await aDeal();
     await intoItsPoc(deal.id);
 
     expect(await thePoc().convert(csLead(), deal.id)).toMatchObject({
-      stage: 'LIVE',
+      stage: 'CLOSE',
       outcome: 'WON',
       endedOn: PINNED_DATE,
       ending: null,
     });
     expect((await stagesOf(deal.id))[0]).toMatchObject({
       fromStage: 'POC',
-      toStage: 'LIVE',
+      toStage: 'CLOSE',
       toOutcome: 'WON',
     });
 
-    const { rows } = await admin.query(
-      `SELECT since_on::text, won_by FROM clients_client_product
-        WHERE client_id = $1 AND product_id = $2`,
-      [adb, products.CreditStudio],
-    );
-    expect(rows).toEqual([{ since_on: PINNED_DATE, won_by: deal.id }]);
+    const used = async () =>
+      (
+        await admin.query(
+          `SELECT since_on::text, won_by FROM clients_client_product
+            WHERE client_id = $1 AND product_id = $2`,
+          [adb, products.CreditStudio],
+        )
+      ).rows;
+    expect(await used()).toEqual([]);
+
+    await moved(deal.id, 'IMPLEMENTATION');
+    expect(await used()).toEqual([]);
+
+    await moved(deal.id, 'FOLLOW_UP');
+    expect(await used()).toEqual([{ since_on: PINNED_DATE, won_by: deal.id }]);
   });
 
   /* CLI 48, CLI 52. Exited: at POC, with why and which products the POC ran on. */
@@ -559,11 +564,11 @@ describe('a deal in a started POC', () => {
     });
   });
 
-  /* CLI 52. Only a deal in a started POC ends by its POC, at Contract signed with no POC included. */
+  /* CLI 52. Only a deal in a started POC ends by its POC. */
   it('is the only deal that ends converted or exited', async () => {
     const deal = await aDeal();
     await app.send('PATCH', `/api/clients/opportunities/${deal.id}`, associate, { hasPoc: false });
-    await moved(deal.id, 'CONTRACT_SIGNED');
+    await moved(deal.id, 'NEGOTIATION');
 
     const exit = { reasonId: exitedFor['Client withdrew'], note: 'Ran on CreditStudio' };
     await expect(thePoc().convert(csLead(), deal.id)).rejects.toMatchObject({
@@ -575,7 +580,7 @@ describe('a deal in a started POC', () => {
     await expect(thePoc().exit(csLead(), deal.id, exit)).rejects.toMatchObject({
       name: 'NotInItsPoc',
     });
-    expect(await find(deal.id)).toMatchObject({ stage: 'CONTRACT_SIGNED', outcome: 'OPEN' });
+    expect(await find(deal.id)).toMatchObject({ stage: 'NEGOTIATION', outcome: 'OPEN' });
   });
 
   /* CLI 55, CLI 56. Once ended, it ends no other way. */

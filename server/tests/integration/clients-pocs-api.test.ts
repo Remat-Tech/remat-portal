@@ -16,7 +16,7 @@ import { recordingDenials } from '../support/recording-denials.js';
  * TDD 5, TDD 6.
  *
  * Signing the contract starts the POC (the user, 19 November 2026): a deal with a POC moved to
- * Contract signed is in its POC there and then, run by the deal's owner.
+ * POC is in its POC there and then, run by the deal's owner.
  */
 
 const testDatabaseUrl = await databaseForThisFile();
@@ -112,7 +112,7 @@ async function typeNamed(name: string): Promise<string> {
 
 /**
  * A deal at ADB, opened by `as`, who owns it, with the POC question answered: moved to
- * Qualification and its criteria ticked (#284), so it may go on to be signed.
+ * Qualification and its criteria ticked (#284), so it may go on to POC.
  */
 async function aDeal(
   as: Asker = associate,
@@ -185,14 +185,14 @@ async function pocRow(id: string) {
   return rows[0];
 }
 
-/* ---------------------------------------------------------- signing starts the POC */
+/* ------------------------------------------------------ moving a deal to POC starts it */
 
-describe('signing the contract of a deal with a POC', () => {
-  /* CLI 28, CLI 31, the user on 19 November 2026. */
+describe('moving a deal to POC', () => {
+  /* CLI 28, CLI 31, the user on 8 December 2026. */
   it('starts its POC that day, decided ten weeks later, and puts the deal in it', async () => {
     const deal = await aDeal();
 
-    expect(await moved(associate, deal.id, 'CONTRACT_SIGNED', 'Signed at the bank')).toMatchObject({
+    expect(await moved(associate, deal.id, 'POC', 'Agreed at the bank')).toMatchObject({
       stage: 'POC',
       outcome: 'OPEN',
       hasPoc: true,
@@ -204,28 +204,25 @@ describe('signing the contract of a deal with a POC', () => {
     });
   });
 
-  /* CLI 26. It went through Contract signed, which its history says, with the note given. */
-  it('records the deal going through Contract signed and on into its POC', async () => {
+  /* CLI 26. */
+  it('records the deal going into its POC, with the note given', async () => {
     const deal = await aDeal();
     await moved(associate, deal.id, 'NEGOTIATION');
-    await moved(associate, deal.id, 'CONTRACT_SIGNED', 'Signed at the bank');
+    await moved(associate, deal.id, 'POC', 'Agreed at the bank');
 
-    expect((await stagesOf(deal.id)).slice(0, 2)).toMatchObject([
-      { fromStage: 'CONTRACT_SIGNED', toStage: 'POC', toOutcome: 'OPEN', note: null },
-      {
-        fromStage: 'NEGOTIATION',
-        toStage: 'CONTRACT_SIGNED',
-        toOutcome: 'OPEN',
-        note: 'Signed at the bank',
-        changedBy: { id: people.officer },
-      },
-    ]);
+    expect((await stagesOf(deal.id))[0]).toMatchObject({
+      fromStage: 'NEGOTIATION',
+      toStage: 'POC',
+      toOutcome: 'OPEN',
+      note: 'Agreed at the bank',
+      changedBy: { id: people.officer },
+    });
   });
 
   /* CLI 27, CLI 30, TDD 4.3. For the deal's client and its product's line, with the client's type
      as it was, and who made it. */
   it("makes the POC for the deal's client and line, with the client's type as it is", async () => {
-    const deal = await moved(associate, (await aDeal()).id, 'CONTRACT_SIGNED');
+    const deal = await moved(associate, (await aDeal()).id, 'POC');
 
     expect(await pocRow(deal.poc!.id)).toEqual({
       client_id: adb,
@@ -240,7 +237,7 @@ describe('signing the contract of a deal with a POC', () => {
 
   /* CLI 30. Changing the client's type later does not change a POC already made. */
   it("keeps the client's type it was made with when the client's type changes", async () => {
-    const deal = await moved(associate, (await aDeal()).id, 'CONTRACT_SIGNED');
+    const deal = await moved(associate, (await aDeal()).id, 'POC');
 
     const response = await app.send('PATCH', `/api/clients/clients/${adb}`, bdManager, {
       typeId: await typeNamed('Broker'),
@@ -250,11 +247,11 @@ describe('signing the contract of a deal with a POC', () => {
     expect((await pocRow(deal.poc!.id)).client_type).toBe('Bank');
   });
 
-  /* The user, #279: the deal's owner is its POC's CS lead, whoever signs it. */
-  it("makes the deal's owner its CS lead when a BD manager signs it", async () => {
+  /* The user, #279: the deal's owner is its POC's CS lead, whoever moves it. */
+  it("makes the deal's owner its CS lead when a BD manager moves it", async () => {
     const deal = await aDeal();
 
-    expect(await moved(bdManager, deal.id, 'CONTRACT_SIGNED')).toMatchObject({
+    expect(await moved(bdManager, deal.id, 'POC')).toMatchObject({
       stage: 'POC',
       poc: { csLead: { id: people.officer } },
     });
@@ -270,7 +267,7 @@ describe('signing the contract of a deal with a POC', () => {
     const [grant] = (await grants.live()).filter((live) => live.employeeId === people.officer);
     await grants.end(grant.id, people.headOfHr, 'REVOKED');
 
-    expect(await moved(bdManager, deal.id, 'CONTRACT_SIGNED')).toMatchObject({
+    expect(await moved(bdManager, deal.id, 'POC')).toMatchObject({
       stage: 'POC',
       poc: { csLead: { id: people.officer } },
     });
@@ -278,11 +275,7 @@ describe('signing the contract of a deal with a POC', () => {
 
   /* CLI 43. A line with no POC SOP yet, Dura Capital, runs its POC all the same. */
   it('starts a POC on any line, Dura Capital included', async () => {
-    const deal = await moved(
-      associate,
-      (await aDeal(associate, 'CreditStudio')).id,
-      'CONTRACT_SIGNED',
-    );
+    const deal = await moved(associate, (await aDeal(associate, 'CreditStudio')).id, 'POC');
 
     expect(deal).toMatchObject({ stage: 'POC', poc: { decisionOn: DECIDED_BY } });
     expect((await pocRow(deal.poc!.id)).line).toBe('Dura Capital');
@@ -290,19 +283,20 @@ describe('signing the contract of a deal with a POC', () => {
 });
 
 describe('a deal with no POC, or none yet', () => {
-  /* CLI 24. With no POC, signing leaves it at Contract signed, on its way to Live. */
-  it('is not put in a POC when its contract is signed', async () => {
+  /* CLI 24. With no POC, it goes to Close. */
+  it('is not put in a POC, and closes without one', async () => {
     const deal = await aDeal(associate, 'Federation', false);
 
-    expect(await moved(associate, deal.id, 'CONTRACT_SIGNED')).toMatchObject({
-      stage: 'CONTRACT_SIGNED',
+    expect(await moved(associate, deal.id, 'CLOSE')).toMatchObject({
+      stage: 'CLOSE',
+      outcome: 'WON',
       hasPoc: false,
       poc: null,
     });
     expect((await admin.query('SELECT 1 FROM clients_poc')).rowCount).toBe(0);
   });
 
-  it('is in no POC before its contract is signed', async () => {
+  it('is in no POC before it is moved to POC', async () => {
     const deal = await aDeal();
 
     expect(await moved(associate, deal.id, 'NEGOTIATION')).toMatchObject({
@@ -318,9 +312,9 @@ describe('a deal with no POC, or none yet', () => {
 describe('a second deal for the same client and line', () => {
   /* The user, 20 November 2026, over CLI 27: one deal per POC. Cloud9 and Federation are both in
      the Symphony line. */
-  it('signed later starts a POC of its own', async () => {
-    const federation = await moved(associate, (await aDeal()).id, 'CONTRACT_SIGNED');
-    const cloud9 = await moved(associate, (await aDeal(associate, 'Cloud9')).id, 'CONTRACT_SIGNED');
+  it('moved to POC later starts a POC of its own', async () => {
+    const federation = await moved(associate, (await aDeal()).id, 'POC');
+    const cloud9 = await moved(associate, (await aDeal(associate, 'Cloud9')).id, 'POC');
 
     expect(federation.poc!.id).not.toBe(cloud9.poc!.id);
     expect((await pocRow(cloud9.poc!.id)).line).toBe('Symphony');
@@ -395,9 +389,9 @@ interface ProblemJson {
   field?: string;
 }
 
-/** A Federation deal at ADB, owned by the associate, signed: its POC. */
+/** A Federation deal at ADB, owned by the associate, moved to POC: its POC. */
 async function aPoc(): Promise<string> {
-  return (await moved(associate, (await aDeal()).id, 'CONTRACT_SIGNED')).poc!.id;
+  return (await moved(associate, (await aDeal()).id, 'POC')).poc!.id;
 }
 
 async function pageOf(id: string, as: Asker = associate): Promise<PocJson> {
@@ -559,7 +553,7 @@ describe('recording a review meeting', () => {
 
   /* A review is recorded on its POC, never logged as any other activity. */
   it('is not logged as an ordinary activity', async () => {
-    const deal = await moved(associate, (await aDeal()).id, 'CONTRACT_SIGNED');
+    const deal = await moved(associate, (await aDeal()).id, 'POC');
 
     expect(
       await refused(
@@ -604,10 +598,10 @@ describe('recording a review meeting', () => {
 /* ----------------------------------------------------------------------- its health, #286 */
 
 describe("a POC's health", () => {
-  /* The user, 20 November 2026. Every POC starts On Track, put down to whoever signed it. */
-  it('starts On Track, set by whoever signed the contract', async () => {
+  /* The user, 20 November 2026. Every POC starts On Track, put down to whoever started it. */
+  it('starts On Track, set by whoever moved the deal to POC', async () => {
     const deal = await aDeal();
-    const id = (await moved(bdManager, deal.id, 'CONTRACT_SIGNED')).poc!.id;
+    const id = (await moved(bdManager, deal.id, 'POC')).poc!.id;
 
     const poc = await pageOf(id);
     expect(poc.health).toBe('ON_TRACK');
@@ -1331,10 +1325,9 @@ describe('ending a POC', () => {
     return app.send('POST', `/api/clients/pocs/${id}/exit`, as, body);
   }
 
-  /** A deal for `product` at ADB, owned by the associate, signed: its POC. */
+  /** A deal for `product` at ADB, owned by the associate, moved to POC: its POC. */
   async function aPocFor(product: string): Promise<string> {
-    return (await moved(associate, (await aDeal(associate, product)).id, 'CONTRACT_SIGNED')).poc!
-      .id;
+    return (await moved(associate, (await aDeal(associate, product)).id, 'POC')).poc!.id;
   }
 
   /* Done when: a POC with Federation converted and Cloud9 exited ends with one deal won and one
@@ -1353,7 +1346,7 @@ describe('ending a POC', () => {
 
     expect(((await converted.json()) as PocJson).deal).toMatchObject({
       productName: 'Federation',
-      stage: 'LIVE',
+      stage: 'CLOSE',
       outcome: 'WON',
       endedOn: PINNED_DATE,
     });
@@ -1375,7 +1368,7 @@ describe('ending a POC', () => {
     await app.send('PATCH', `/api/clients/opportunities/${deal.id}`, associate, {
       value: { amount: '12000', currency: 'USD' },
     });
-    const id = (await moved(associate, deal.id, 'CONTRACT_SIGNED')).poc!.id;
+    const id = (await moved(associate, deal.id, 'POC')).poc!.id;
 
     expect(
       (await convert(bdManager, id, { value: { amount: '15000', currency: 'USD' } })).status,
@@ -1400,7 +1393,7 @@ describe('ending a POC', () => {
     await app.send('PATCH', `/api/clients/opportunities/${deal.id}`, associate, {
       value: { amount: '12000', currency: 'USD' },
     });
-    const id = (await moved(associate, deal.id, 'CONTRACT_SIGNED')).poc!.id;
+    const id = (await moved(associate, deal.id, 'POC')).poc!.id;
     await convert(associate, id);
 
     const response = await app.send(

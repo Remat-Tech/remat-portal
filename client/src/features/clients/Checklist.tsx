@@ -33,7 +33,7 @@ const GROUP_NAMES: Record<ChecklistGroup, string> = {
 
 const GROUP_HINTS: Partial<Record<ChecklistGroup, string>> = {
   QUALIFICATION: 'Every one ticked before the deal goes to Negotiation.',
-  PRE_POC: 'Every one ticked before a deal with a POC is signed, which starts the POC.',
+  PRE_POC: 'Every one ticked before the deal goes to POC.',
 };
 
 /** Whose checklist to show: a deal's criteria and gates, or a POC's phase checks. */
@@ -98,10 +98,14 @@ export function ChecklistGroups({
   const { checklist, problem, busy, reload, tick } = useChecklist(of, onSignedOut);
 
   if (checklist === undefined) {
-    return problem === undefined ? (
-      <p className="muted">Loading…</p>
-    ) : (
-      <Notice problem={problem} onRetry={reload} />
+    return (
+      <div className="clients-checklist">
+        {problem === undefined ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          <Notice problem={problem} onRetry={reload} />
+        )}
+      </div>
     );
   }
 
@@ -200,25 +204,22 @@ function CheckRow({
             <span className="tag clients-check-poc-only">POC deals only</span>
           ) : null}
         </label>
-        <small>
-          {check.latest === null ? (
-            'Not ticked yet'
-          ) : (
-            <>
-              {check.latest.ticked ? 'Ticked' : 'Unticked'} by {check.latest.by.name},{' '}
-              {moment(check.latest.at)}
-              {' · '}
-              <button
-                type="button"
-                className="linkish clients-check-history-toggle"
-                aria-expanded={history !== null}
-                onClick={showHistory}
-              >
-                {history === null ? 'History' : 'Hide history'}
-              </button>
-            </>
-          )}
-        </small>
+        {/* An empty box says nobody has ticked it. */}
+        {check.latest === null ? null : (
+          <small>
+            {check.latest.ticked ? 'Ticked' : 'Unticked'} by {check.latest.by.name},{' '}
+            {moment(check.latest.at)}
+            {' · '}
+            <button
+              type="button"
+              className="linkish clients-check-history-toggle"
+              aria-expanded={history !== null}
+              onClick={showHistory}
+            >
+              {history === null ? 'History' : 'Hide history'}
+            </button>
+          </small>
+        )}
         {problem === undefined ? null : <Notice problem={problem} />}
         {history === null ? null : (
           <ol className="clients-check-history">

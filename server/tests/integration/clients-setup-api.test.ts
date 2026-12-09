@@ -493,6 +493,8 @@ describe('which parts of clients a person has', () => {
       {
         setUp: true,
         manageRoles: false,
+        /* The company pipeline in its place (the user, 8 December 2026). */
+        myPipeline: false,
         pastProposals: true,
         pocs: true,
         /* #292. A BD manager drafts CEO reports; only the Chief Executive reads them all. */
@@ -505,6 +507,7 @@ describe('which parts of clients a person has', () => {
       {
         setUp: false,
         manageRoles: false,
+        myPipeline: true,
         pastProposals: true,
         pocs: true,
         draftCeoReports: false,
@@ -516,6 +519,7 @@ describe('which parts of clients a person has', () => {
       {
         setUp: false,
         manageRoles: true,
+        myPipeline: false,
         pastProposals: false,
         pocs: false,
         draftCeoReports: false,

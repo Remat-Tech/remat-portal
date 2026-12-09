@@ -1,7 +1,7 @@
 /**
  * Database access for POCs. #285, Clients SRS CLI 27 to CLI 34, TDD 4.3, TDD 6.
  *
- * A POC is made by the stage service as its deal's contract is signed (opportunity.db.ts), with
+ * A POC is made by the stage service as its deal is moved to POC (opportunity.db.ts), with
  * its review steps. Here: reading them, recording a review meeting, and moving the CS lead. Every
  * write goes through `recording()`, so the audit triggers know who made it. Nothing is deleted.
  */

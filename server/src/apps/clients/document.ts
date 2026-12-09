@@ -18,12 +18,15 @@ import type { CalendarDate } from '../../core/calendar/time.js';
 import type { Person } from './client.js';
 import type { ActivityKind } from './logged-activity.js';
 
+/** The one type a browser is let show rather than save. */
+export const PDF = 'application/pdf';
+
 /**
  * What may be attached, as the bytes say it (the user, 18 November 2026): proposals are PDF and
  * Word, and workbooks, decks and pictures come with them. The same list the table holds.
  */
 export const ACCEPTED_DOCUMENT_TYPES = [
-  'application/pdf',
+  PDF,
   DOCX,
   XLSX,
   PPTX,

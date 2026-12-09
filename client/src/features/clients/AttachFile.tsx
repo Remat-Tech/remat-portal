@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { attachToActivity, attachToDeal, type ClientPage, DOCUMENT_ACCEPT } from '../../api';
+import {
+  attachToActivity,
+  attachToDeal,
+  type ClientPage,
+  DOCUMENT_ACCEPT,
+  documentDownloadPath,
+  documentOpenPath,
+} from '../../api';
 import { Notice } from '../../problem';
 import { OUTCOME } from './Deals';
 import { Dialog, DialogFoot, Field, useSending } from './ui';
@@ -26,6 +33,28 @@ export function sizeInWords(bytes: number): string {
   return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
 }
 
+/**
+ * A file by its name: a PDF opens in a new tab, and anything else, which a browser cannot show, is
+ * saved (the user, 8 December 2026). For a file the virus scanner has cleared; any other is named and
+ * not linked.
+ */
+export function DocumentLink({
+  file,
+}: {
+  file: { id: string; filename: string; contentType: string };
+}) {
+  return file.contentType === 'application/pdf' ? (
+    <a href={documentOpenPath(file.id)} target="_blank" rel="noreferrer">
+      {file.filename}
+      <span className="visually-hidden"> (opens in a new tab)</span>
+    </a>
+  ) : (
+    <a href={documentDownloadPath(file.id)} download={file.filename}>
+      {file.filename}
+    </a>
+  );
+}
+
 export function AttachFileDialog({
   target,
   onSaved,
@@ -48,11 +77,7 @@ export function AttachFileDialog({
   return (
     <Dialog
       title="Attach a file"
-      intro={
-        target.kind === 'DEAL'
-          ? 'PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB.'
-          : `To ${target.what}. PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB.`
-      }
+      intro={target.kind === 'DEAL' ? undefined : `To ${target.what}.`}
       onClose={onClose}
     >
       <form
@@ -90,7 +115,11 @@ export function AttachFileDialog({
           </Field>
         ) : null}
 
-        <Field label="File" error={sending.errorFor('file') ?? sending.errorFor('filename')}>
+        <Field
+          label="File"
+          hint="PDF, Word, Excel, PowerPoint, PNG or JPG, up to 50 MB."
+          error={sending.errorFor('file') ?? sending.errorFor('filename')}
+        >
           {({ id, describedBy }) => (
             <input
               id={id}

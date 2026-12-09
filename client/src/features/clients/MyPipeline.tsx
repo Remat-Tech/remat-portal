@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { type DealStage, isNotSignedIn, myPipeline, type PipelineEntry } from '../../api';
+import {
+  DEAL_STAGES,
+  type DealStage,
+  isNotSignedIn,
+  myPipeline,
+  type PipelineEntry,
+} from '../../api';
 import { money, weekday } from '../../format';
 import { Icon } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { STAGE_NAME, WaitingOnCell } from './Deals';
-import { MyCeoReports } from './CeoReports';
-import { MeetingReports } from './MeetingReports';
 
 /**
  * My pipeline: the open deals I own, soonest next step first, so what is overdue is at the top and
@@ -17,8 +21,6 @@ import { MeetingReports } from './MeetingReports';
  * Filtering by a line includes every product in it (CLI 09). On a phone, or any panel too narrow
  * for seven columns, each row becomes a card of labelled lines, as the client page's deals do (NFR
  * CLI USA 02).
- *
- * Under the deals, my meeting reports (#291).
  */
 
 /** Longer than this since anybody spoke to the client, and it is shown in amber. */
@@ -71,9 +73,7 @@ export function MyPipeline({ onSignedOut }: { onSignedOut: () => void }) {
           .map((entry) => [entry.deal.product.id, entry.deal.product.name]),
       ),
     ].sort((one, other) => one[1].localeCompare(other[1]));
-  const stages = (Object.keys(STAGE_NAME) as DealStage[]).filter((one) =>
-    all.some((entry) => entry.deal.stage === one),
-  );
+  const stages = DEAL_STAGES.filter((one) => all.some((entry) => entry.deal.stage === one));
   const clients = new Set(shown.map((entry) => entry.deal.client.id)).size;
 
   return (
@@ -177,12 +177,6 @@ export function MyPipeline({ onSignedOut }: { onSignedOut: () => void }) {
           </p>
         </>
       )}
-
-      {/* #291. What I bring to my meeting with a BD manager. */}
-      <MeetingReports onSignedOut={onSignedOut} />
-
-      {/* #292. A BD manager's reports to the CEO; nothing for anybody else. */}
-      <MyCeoReports onSignedOut={onSignedOut} />
     </section>
   );
 }
@@ -237,7 +231,15 @@ function PipelineRow({ entry, today }: { entry: PipelineEntry; today: string }) 
 }
 
 /** "5 days overdue", "Due today", or "Fri 23 Oct". */
-function When({ dueOn, overdue, today }: { dueOn: string; overdue: boolean; today: string }) {
+export function When({
+  dueOn,
+  overdue,
+  today,
+}: {
+  dueOn: string;
+  overdue: boolean;
+  today: string;
+}) {
   if (overdue) {
     const late = daysBetween(dueOn, today);
     return (

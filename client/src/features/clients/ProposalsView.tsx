@@ -3,7 +3,6 @@ import {
   type ClientsOfferedProduct,
   type ClientType,
   clientTypes,
-  documentDownloadPath,
   isNotSignedIn,
   offeredProducts,
   type PastProposal,
@@ -11,7 +10,7 @@ import {
 } from '../../api';
 import { day, money } from '../../format';
 import { Notice, type Problem, problemFrom } from '../../problem';
-import { sizeInWords } from './AttachFile';
+import { DocumentLink, sizeInWords } from './AttachFile';
 
 /**
  * Past proposals and financials, at every client, the latest first. #281, Clients SRS CLI 66.
@@ -181,9 +180,7 @@ export function ProposalsView({ onSignedOut }: { onSignedOut: () => void }) {
                       proposal.files.map((file) => (
                         <div key={file.id}>
                           {file.downloadable ? (
-                            <a href={documentDownloadPath(file.id)} download={file.filename}>
-                              {file.filename}
-                            </a>
+                            <DocumentLink file={file} />
                           ) : (
                             <span title="Waiting for its virus check">{file.filename}</span>
                           )}{' '}

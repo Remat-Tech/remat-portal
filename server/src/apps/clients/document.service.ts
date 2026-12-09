@@ -25,6 +25,7 @@ import {
   downloadable,
   stillRemovable,
   isAcceptedType,
+  PDF,
   readContent,
   readFilename,
   type UploadedDocument,
@@ -159,6 +160,31 @@ export class DocumentService {
   ): Promise<
     { document: ClientDocument; url: string } | { document: ClientDocument; content: Buffer }
   > {
+    const document = await this.toBeRead(actor, id);
+    const url = await this.storage.linkTo(document.storageKey, document.filename);
+
+    return url === undefined
+      ? { document, content: await this.storage.get(document.storageKey) }
+      : { document, url };
+  }
+
+  /**
+   * A PDF's bytes, to be shown in the browser, under every rule {@link download} has. Null for any
+   * other type, which is downloaded.
+   */
+  async open(
+    actor: Actor,
+    id: string,
+  ): Promise<{ document: ClientDocument; content: Buffer } | null> {
+    const document = await this.toBeRead(actor, id);
+
+    return document.contentType === PDF
+      ? { document, content: await this.storage.get(document.storageKey) }
+      : null;
+  }
+
+  /** A document this person may have the bytes of: still on, and cleared by the scanner. */
+  private async toBeRead(actor: Actor, id: string): Promise<ClientDocument> {
     const access = await accessOf(actor, this.grants);
     this.guard.enforce(clientsPolicy.read(actor, access, id));
 
@@ -170,11 +196,7 @@ export class DocumentService {
       throw new DocumentNotScanned();
     }
 
-    const url = await this.storage.linkTo(document.storageKey, document.filename);
-
-    return url === undefined
-      ? { document, content: await this.storage.get(document.storageKey) }
-      : { document, url };
+    return document;
   }
 
   /**

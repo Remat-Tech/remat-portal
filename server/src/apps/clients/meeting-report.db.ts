@@ -160,14 +160,23 @@ export class ClientsMeetingReportRepository {
   }
 
   /**
-   * Saves a draft's figures afresh, as of now. False where it is no longer a draft, whose figures
-   * stay as they were shared.
+   * Saves a draft's figures afresh, as of now, with its sections filled in again from them. False
+   * where it is no longer a draft, whose figures stay as they were shared.
    */
-  async saveFigures(by: Attribution, id: string, figures: ReportFigures): Promise<boolean> {
+  async saveFigures(
+    by: Attribution,
+    id: string,
+    figures: ReportFigures,
+    sections: readonly ReportSection[],
+  ): Promise<boolean> {
     const rows = await recording(this.db, by, (on) =>
       on
         .updateTable('clients_meeting_report')
-        .set({ figures: JSON.stringify(figures), figures_at: sql<Date>`now()` })
+        .set({
+          figures: JSON.stringify(figures),
+          figures_at: sql<Date>`now()`,
+          sections: JSON.stringify(sections),
+        })
         .where('id', '=', id)
         .where('status', '=', 'DRAFT')
         .returning('id')
@@ -178,13 +187,15 @@ export class ClientsMeetingReportRepository {
   }
 
   /**
-   * A draft's new period, with its figures for it, as of now. False where it is no longer a draft.
+   * A draft's new period, with its figures and sections for it, as of now. False where it is no
+   * longer a draft.
    */
   async changePeriod(
     by: Attribution,
     id: string,
     period: Period,
     figures: ReportFigures,
+    sections: readonly ReportSection[],
   ): Promise<boolean> {
     const rows = await recording(this.db, by, (on) =>
       on
@@ -194,6 +205,7 @@ export class ClientsMeetingReportRepository {
           period_to: period.to,
           figures: JSON.stringify(figures),
           figures_at: sql<Date>`now()`,
+          sections: JSON.stringify(sections),
         })
         .where('id', '=', id)
         .where('status', '=', 'DRAFT')

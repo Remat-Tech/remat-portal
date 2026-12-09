@@ -8,6 +8,7 @@ import {
 } from '../../api';
 import { AddButton } from '../../ActionButtons';
 import { day } from '../../format';
+import { Icon } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { NextStepDialog } from './LogActivity';
 
@@ -138,9 +139,22 @@ function StepRow({
       </div>
       {step.may.close || step.may.reopen ? (
         <span className="clients-setup-buttons">
-          <button type="button" className="linkish" disabled={busy} onClick={closeOrReopen}>
-            {step.may.close ? 'Done' : 'Reopen'}
-          </button>
+          {step.may.close ? (
+            <button
+              type="button"
+              className="clients-step-done"
+              disabled={busy}
+              onClick={closeOrReopen}
+            >
+              <Icon name="tick" />
+              Mark done
+              <span className="visually-hidden">: {step.description}</span>
+            </button>
+          ) : (
+            <button type="button" className="linkish" disabled={busy} onClick={closeOrReopen}>
+              Reopen
+            </button>
+          )}
         </span>
       ) : null}
       {problem === undefined ? null : <Notice problem={problem} />}

@@ -36,7 +36,7 @@ import { REVIEW_NAME } from './Activity';
 import { initialsOf } from './ClientView';
 import { Ladder, STAGE_NAME } from './Deals';
 import { ChecklistGroups } from './Checklist';
-import { Dialog, DialogFoot, Field, standingInWords, useSending } from './ui';
+import { Dialog, DialogFoot, Field, InfoTip, standingInWords, useSending } from './ui';
 
 /**
  * POCs. #285, Clients SRS CLI 32 to CLI 34, CLI 100, CLI 101.
@@ -47,7 +47,7 @@ import { Dialog, DialogFoot, Field, standingInWords, useSending } from './ui';
  * the ten weeks drawn with its phases and reviews, then its review meetings beside what is coming
  * and the deal it is for.
  *
- * A POC starts as its deal's contract is signed. Its phase, day and days to decision are the
+ * A POC starts as its deal is moved to POC. Its phase, day and days to decision are the
  * server's, worked out from the start and today, so they move on their own as the weeks pass.
  * Its health is set by its CS lead or a BD manager, and every change is kept (#286). Usage, the
  * flags, the checklist and the extension join the page with #286, #284 and #287.
@@ -218,7 +218,7 @@ export function PocsList({ onSignedOut }: { onSignedOut: () => void }) {
           {pocs === undefined ? null : (
             <p className="muted">
               {pocs.length === 0
-                ? 'No POC is running. One starts when a deal with a POC has its contract signed.'
+                ? 'No POC is running. One starts when a deal is moved to POC.'
                 : 'Every POC running, the soonest to be decided first.'}
             </p>
           )}
@@ -350,8 +350,8 @@ export function PocView({ id, onSignedOut }: { id: string; onSignedOut: () => vo
                 <h2>{poc.client.name}</h2>
               </div>
               <p className="clients-poc-sub">
-                {poc.deal.productName} · started {day(poc.startedOn)}, when the contract was signed
-                · <a href={`#/clients/client/${poc.client.id}`}>Open the client</a>
+                {poc.deal.productName} · started {day(poc.startedOn)} ·{' '}
+                <a href={`#/clients/client/${poc.client.id}`}>Open the client</a>
               </p>
             </div>
 
@@ -936,7 +936,7 @@ function DecisionCard({
                 </strong>
                 <small>
                   {poc.deal.outcome === 'WON'
-                    ? `The ${poc.deal.productName} deal is live and won.`
+                    ? `The ${poc.deal.productName} deal is closed and won.`
                     : `The ${poc.deal.productName} deal was exited.`}
                 </small>
               </>
@@ -998,7 +998,7 @@ function DealCard({ poc }: { poc: PocPage }) {
         <li>
           <div>
             <strong>{STAGE_NAME[poc.deal.stage]}</strong>
-            <Ladder deal={poc.deal} />
+            <Ladder deal={{ ...poc.deal, hasPoc: true }} />
           </div>
         </li>
         <li>
@@ -1107,9 +1107,15 @@ function ReviewDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
           </Field>
 
           <div className="clients-field">
-            <span id={dmLabel} className="clients-field-label">
-              Was the senior decision maker there?
-            </span>
+            <div className="clients-field-head">
+              <span id={dmLabel} className="clients-field-label">
+                Was the senior decision maker there?
+              </span>
+              <InfoTip
+                about="the senior decision maker"
+                text="The CCO or COO at a bank, the CEO or MD at a brokerage."
+              />
+            </div>
             <div className="clients-choice" role="group" aria-labelledby={dmLabel}>
               {[
                 { value: true, label: 'Yes' },
@@ -1128,11 +1134,11 @@ function ReviewDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
                 </button>
               ))}
             </div>
-            <p className="clients-field-hint">
-              {dmAttended === false
-                ? 'It will not count, and is due again a week after this one.'
-                : 'The CCO or COO at a bank, the CEO or MD at a brokerage.'}
-            </p>
+            {dmAttended === false ? (
+              <p className="clients-field-hint">
+                It will not count, and is due again a week after this one.
+              </p>
+            ) : null}
             {sending.errorFor('dmAttended') === undefined ? null : (
               <p className="clients-field-error" role="alert">
                 {sending.errorFor('dmAttended')}
@@ -1141,14 +1147,13 @@ function ReviewDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
           </div>
         </div>
 
-        <Field label="With" error={sending.errorFor('withWhom')}>
+        <Field label="With" hint="Who was there." error={sending.errorFor('withWhom')}>
           {({ id, describedBy }) => (
             <input
               id={id}
               value={withWhom}
               maxLength={200}
               autoComplete="off"
-              placeholder="Who was there"
               aria-describedby={describedBy}
               disabled={sending.busy}
               onChange={(event) => {
@@ -1236,14 +1241,17 @@ function HealthDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
           )}
         </div>
 
-        <Field label="Note" error={sending.errorFor('note')}>
+        <Field
+          label="Note (optional)"
+          hint="Why it is going this way."
+          error={sending.errorFor('note')}
+        >
           {({ id, describedBy }) => (
             <textarea
               id={id}
               rows={3}
               value={note}
               maxLength={2000}
-              placeholder="Why, if there is something to say"
               aria-describedby={describedBy}
               disabled={sending.busy}
               onChange={(event) => {
@@ -1374,7 +1382,7 @@ function UsageDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
       >
         <Field
           label="On"
-          hint={
+          consequence={
             sameDay ? 'That day has a reading already; this one will count instead.' : undefined
           }
           error={sending.errorFor('measuredOn')}
@@ -1526,7 +1534,7 @@ function ExtendDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
 }
 
 /**
- * Converting it: the deal goes to Live and is won. A new value may be given, which is kept
+ * Converting it: the deal goes to Close and is won. A new value may be given, which is kept
  * beside the old one in the deal's history; left blank, the value stays as it is.
  */
 function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
@@ -1538,7 +1546,7 @@ function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
   return (
     <Dialog
       title="Convert the POC"
-      intro={`${poc.client.name} · the ${poc.deal.productName} deal goes live, and is won.`}
+      intro={`${poc.client.name} · the ${poc.deal.productName} deal goes to Close, and is won.`}
       onClose={onClose}
     >
       <form
@@ -1551,8 +1559,8 @@ function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
       >
         <div className="clients-field-row is-money">
           <Field
-            label="New value"
-            hint="Optional. Leave it blank to keep the deal's value; the old one is kept either way."
+            label="New value (optional)"
+            hint="Numbers only, without commas. Leave it blank to keep the deal's value; the old one is kept either way."
             error={sending.errorFor('value')}
           >
             {({ id, describedBy }) => (
@@ -1572,7 +1580,6 @@ function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
                   id={id}
                   inputMode="decimal"
                   value={amount}
-                  placeholder="125000"
                   autoComplete="off"
                   aria-describedby={describedBy}
                   disabled={sending.busy}

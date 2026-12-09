@@ -2,15 +2,15 @@
  * CEO reports: a BD manager drafting one for a period, changing and submitting it, and the Chief
  * Executive reading what was submitted. #292, Clients SRS CLI 83.
  *
- * Built from the meeting reports shared during its period and the pipeline as it stands, saved
- * with it as the draft starts, updated by its author while a draft, and saved a last time as it is
+ * Built from the company's pipeline: everybody's work in its period, and the pipeline as it
+ * stands (the user, 9 December 2026), saved with it as the draft starts, updated by its author while a draft, and saved a last time as it is
  * submitted. Nothing is sent to anybody but by its author submitting it (#292), and with nobody
  * named as the Chief Executive it is not submitted.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
 import type { Guard } from '../../core/auth/policy.js';
-import { type CalendarDate, currentDate, displayTimezone } from '../../core/calendar/time.js';
+import { type CalendarDate, currentDate } from '../../core/calendar/time.js';
 import type { EmployeeRepository } from '../../core/organisation/employee/employee.db.js';
 import { accessOf, type ChiefExecutive } from './access.js';
 import {
@@ -21,7 +21,6 @@ import {
   CeoReportNotFound,
   type CeoReportView,
   defaultCeoPeriodOf,
-  freshCeoSections,
   InvalidCeoReport,
   type MyCeoReports,
   NoChiefExecutive,
@@ -33,13 +32,23 @@ import {
   type ClientsCeoReportRepository,
   type SavedCeoReport,
 } from './ceo-report.db.js';
-import { renderCeoPdf, ceoPdfName, ceoReportSheet } from './ceo-report.pdf.js';
 import type { DashboardService } from './dashboard.service.js';
 import { type ClientsLinks, ceoReportEmail } from './email.js';
-import { type Invalid, type Period, readPeriod, readSections } from './meeting-report.js';
+import {
+  type Invalid,
+  type Period,
+  readPeriod,
+  readSections,
+  type ReportSection,
+  tallyOf,
+} from './meeting-report.js';
+import type { ClientsReportContentsRepository } from './meeting-report-contents.db.js';
 import { type ClientsAccess, clientsPolicy } from './policy.js';
 import { POC_HEALTHS } from './poc.js';
 import { isAnId } from './product.js';
+import { ceoReportDocument } from './report-document.js';
+import { type ReportFile, type ReportFormat, reportFile } from './report-file.js';
+import { ceoReportSections, filledAgain } from './report-words.js';
 import type { ClientsRoleRepository } from './role.db.js';
 
 const invalid: Invalid = (field, message) => new InvalidCeoReport(field, message);
@@ -55,7 +64,7 @@ export interface CeoReportsList {
 export class CeoReportService {
   constructor(
     private readonly guard: Guard,
-    private readonly grants: Pick<ClientsRoleRepository, 'rolesOf'>,
+    private readonly grants: Pick<ClientsRoleRepository, 'rolesOf' | 'liveHolderIds'>,
     private readonly reports: Pick<
       ClientsCeoReportRepository,
       | 'listFor'
@@ -63,7 +72,6 @@ export class CeoReportService {
       | 'subjectOf'
       | 'lastSubmittedTo'
       | 'draftOf'
-      | 'sharedIn'
       | 'add'
       | 'saveFigures'
       | 'changePeriod'
@@ -71,6 +79,8 @@ export class CeoReportService {
       | 'discard'
       | 'submit'
     >,
+    /** Everybody's work in a period, and each person's. */
+    private readonly contents: Pick<ClientsReportContentsRepository, 'of' | 'stepsNext'>,
     /** The pipeline as it stands, as the dashboard shows it. */
     private readonly dashboard: Pick<DashboardService, 'dashboard'>,
     /** Whoever the organisation names as its Chief Executive. */
@@ -129,11 +139,11 @@ export class CeoReportService {
     }
 
     const period = readPeriod(body, await this.offered(authorId), this.today(), invalid);
-    const figures = await this.figuresFor(actor, period);
+    const { figures, sections } = await this.figuresFor(actor, period);
 
     let id: string;
     try {
-      id = await this.reports.add(actor, authorId, period, figures, freshCeoSections());
+      id = await this.reports.add(actor, authorId, period, figures, sections);
     } catch (error) {
       if (error instanceof CeoDraftAlreadyThere) {
         const now = await this.reports.draftOf(authorId);
@@ -153,22 +163,28 @@ export class CeoReportService {
     return viewOf(actor, access, await this.found(actor, access, id));
   }
 
-  /** One report as a PDF, to whoever may read it, a draft marked as one. */
-  async pdf(actor: Actor, id: string): Promise<{ name: string; bytes: Buffer }> {
-    const report = await this.read(actor, id);
-
-    return {
-      name: ceoPdfName(report),
-      bytes: await renderCeoPdf(ceoReportSheet(report, displayTimezone())),
-    };
+  /**
+   * One report as a PDF or a Word document, on the Remat Technologies letterhead (the user, 8
+   * December 2026), to whoever may read it.
+   */
+  async file(actor: Actor, id: string, format: ReportFormat): Promise<ReportFile> {
+    return reportFile(ceoReportDocument(await this.read(actor, id)), format);
   }
 
-  /** Saves a draft's figures afresh. Its author's alone, while a draft. */
+  /**
+   * Saves a draft's figures afresh, and fills in again whatever its author has not changed. Its
+   * author's alone, while a draft.
+   */
   async updateFigures(actor: Actor, id: string): Promise<CeoReportView> {
     const { access, report } = await this.draftToChange(actor, id);
 
-    const figures = await this.figuresFor(actor, report.period);
-    await this.stillADraft(actor, access, id, await this.reports.saveFigures(actor, id, figures));
+    const { figures, sections } = await this.figuresFor(actor, report.period);
+    await this.stillADraft(
+      actor,
+      access,
+      id,
+      await this.reports.saveFigures(actor, id, figures, filledAgain(report.sections, sections)),
+    );
 
     return viewOf(actor, access, await this.found(actor, access, id));
   }
@@ -182,12 +198,18 @@ export class CeoReportService {
       return viewOf(actor, access, report);
     }
 
-    const figures = await this.figuresFor(actor, period);
+    const { figures, sections } = await this.figuresFor(actor, period);
     await this.stillADraft(
       actor,
       access,
       id,
-      await this.reports.changePeriod(actor, id, period, figures),
+      await this.reports.changePeriod(
+        actor,
+        id,
+        period,
+        figures,
+        filledAgain(report.sections, sections),
+      ),
     );
 
     return viewOf(actor, access, await this.found(actor, access, id));
@@ -231,7 +253,7 @@ export class CeoReportService {
       throw new NoChiefExecutive();
     }
 
-    const figures = await this.figuresFor(actor, report.period);
+    const { figures } = await this.figuresFor(actor, report.period);
     /* A BD manager who is also the Chief Executive is not emailed about their own. */
     const email =
       chief.id === report.author.id
@@ -262,11 +284,19 @@ export class CeoReportService {
     return accessOf(actor, this.grants, this.chiefExecutive);
   }
 
-  /** The team, the associates' words and the pipeline, as they stand now, for a period. */
-  private async figuresFor(actor: Actor, period: Period): Promise<CeoReportFigures> {
-    const [shared, dashboard] = await Promise.all([
-      this.reports.sharedIn(period),
+  /**
+   * The figures for a period as everything stands now: the company's work in it and each person's,
+   * and the pipeline; and the words they start, from the company's work alone.
+   */
+  private async figuresFor(
+    actor: Actor,
+    period: Period,
+  ): Promise<{ figures: CeoReportFigures; sections: ReportSection[] }> {
+    const [company, next, dashboard, people] = await Promise.all([
+      this.contents.of(null, period),
+      this.contents.stepsNext(null, period),
       this.dashboard.dashboard(actor),
+      this.people(period),
     ]);
 
     const pipeline: CeoPipeline = {
@@ -284,7 +314,27 @@ export class CeoReportService {
       pocsTotal: POC_HEALTHS.reduce((total, health) => total + dashboard.pocs.health[health], 0),
     };
 
-    return { ...teamOf(shared), pipeline };
+    return {
+      figures: { ...teamOf(people, tallyOf(company)), pipeline },
+      sections: ceoReportSections(company, next, period),
+    };
+  }
+
+  /** Each person in clients now, with what they did in the period. */
+  private async people(period: Period) {
+    const ids = await this.grants.liveHolderIds();
+
+    return Promise.all(
+      ids.map(async (id) => {
+        const [employee, contents] = await Promise.all([
+          this.employees.findById(id),
+          this.contents.of(id, period),
+        ]);
+        const name =
+          employee === undefined ? 'Somebody' : `${employee.firstName} ${employee.lastName}`;
+        return { person: { id, name }, tally: tallyOf(contents) };
+      }),
+    );
   }
 
   /** A report its author may change: theirs, and still a draft. */

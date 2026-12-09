@@ -20,6 +20,12 @@ export interface ClientsViews {
   setUp: boolean;
   /** Who holds which role. A portal System Administrator's. */
   manageRoles: boolean;
+  /**
+   * My pipeline, the deals they own. An associate's: a BD manager manages the associates' deals, and
+   * has the company pipeline in its place (the user, 8 December 2026). Which tab is drawn and no
+   * more: a BD manager may still own a deal.
+   */
+  myPipeline: boolean;
   /** Past proposals and financials, to start a new one from (CLI 66, #281). Anybody with a role. */
   pastProposals: boolean;
   /** The POC list and pages (CLI 100, CLI 101, #285). Anybody with a role. */
@@ -34,6 +40,7 @@ export function viewsOf(actor: Actor, access: ClientsAccess): ClientsViews {
   return {
     setUp: clientsPolicy.setUp(actor, access).allowed,
     manageRoles: clientsPolicy.manageRoles(actor, access).allowed,
+    myPipeline: clientsPolicy.standingOf(access) === 'ASSOCIATE',
     pastProposals: clientsPolicy.read(actor, access).allowed,
     pocs: clientsPolicy.read(actor, access).allowed,
     draftCeoReports: clientsPolicy.ceoReport(actor, access).allowed,

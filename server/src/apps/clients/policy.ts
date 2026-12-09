@@ -91,7 +91,7 @@ export interface PocSubject {
 
 /**
  * A checklist item to tick or untick (CLI 41). A qualification criterion or pre-POC gate sits on
- * a deal and is its owner's (the gates moved there with #285, since signing starts the POC); a
+ * a deal and is its owner's (the gates are met before its POC starts, so there is no POC yet); a
  * phase check sits on a POC and is its CS lead's or the owner of any deal the POC covers (TDD 11,
  * `/checks/{id}/tick`).
  */
@@ -146,9 +146,7 @@ export type Contribution =
   | 'addNextStep'
   | 'addDocument'
   /** #278. A note on a client, with a heading. */
-  | 'addNote'
-  /** #291. A meeting report of one's own, BD managers included (the user, 25 November 2026). */
-  | 'draftMeetingReport';
+  | 'addNote';
 
 /** What may be moved to another person, which is a BD manager's alone (CLI 92). */
 export type Reassignable = 'client' | 'deal' | 'poc';
@@ -459,6 +457,26 @@ export const clientsPolicy = {
       null,
       'Products, checklists and reasons are kept by a BD manager. ' + ASK_A_BD_MANAGER,
     );
+  },
+
+  /**
+   * Starting a meeting report: an associate's, for their meeting with a BD manager (CLI 79). Not a
+   * BD manager's, who receives them and reports to the CEO (the user, 8 December 2026).
+   */
+  draftMeetingReport(actor: Actor, access: ClientsAccess): Decision {
+    if (!holdsARole(access)) {
+      return nothingToSee(actor, 'draftMeetingReport', null);
+    }
+
+    return isBdManager(access)
+      ? about.refuseOpenly(
+          actor,
+          'draftMeetingReport',
+          null,
+          'a BD manager, who receives meeting reports',
+          'Meeting reports are written by associates. A BD manager writes the report to the CEO.',
+        )
+      : about.allow(actor, 'draftMeetingReport');
   },
 
   /**

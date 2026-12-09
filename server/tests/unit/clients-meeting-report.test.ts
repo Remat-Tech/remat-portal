@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultPeriodOf,
-  freshSections,
   InvalidMeetingReport,
   readPeriod,
   readSections,
+  REPORT_SECTIONS,
   type ReportContents,
   tallyOf,
 } from '../../src/apps/clients/meeting-report.js';
@@ -174,7 +174,7 @@ describe('the counts on top of a report', () => {
 });
 
 describe('the written sections', () => {
-  const current = freshSections();
+  const current = REPORT_SECTIONS.map((section) => ({ ...section, body: null }));
 
   /** The field and sentence a request was refused with. */
   function refusal(body: unknown): { field: string; message: string } | undefined {
@@ -187,35 +187,33 @@ describe('the written sections', () => {
     }
   }
 
-  /* The user, 25 November 2026: four placeholders until the team confirms. */
-  it('start as the four placeholders, each empty', () => {
+  /* As the team's own weekly report has them: the user, 8 December 2026. */
+  it('are an overview, the achievements and a summary', () => {
     expect(current).toEqual([
-      { key: 'PROGRESS', heading: 'Progress and wins', body: null },
-      { key: 'BLOCKERS', heading: 'Blockers and where I need help', body: null },
-      { key: 'NEXT_PERIOD', heading: 'Plan for the next period', body: null },
-      { key: 'OTHER', heading: 'Anything else', body: null },
+      { key: 'OVERVIEW', heading: 'Overview', body: null },
+      { key: 'ACHIEVEMENTS', heading: 'Key Achievements', list: true, body: null },
+      { key: 'SUMMARY', heading: 'Overall Summary', body: null },
     ]);
   });
 
   it('take new words for those named, trimmed, and keep the rest', () => {
-    const written = readSections({ sections: { PROGRESS: '  Signed ADB.  ' } }, current);
+    const written = readSections({ sections: { OVERVIEW: '  Signed ADB.  ' } }, current);
     expect(written[0].body).toBe('Signed ADB.');
     expect(written.slice(1)).toEqual(current.slice(1));
 
-    const again = readSections({ sections: { BLOCKERS: 'Waiting on legal.' } }, written);
+    const again = readSections({ sections: { ACHIEVEMENTS: 'Waiting on legal.' } }, written);
     expect(again.map((section) => section.body)).toEqual([
       'Signed ADB.',
       'Waiting on legal.',
-      null,
       null,
     ]);
   });
 
   it('are emptied by blank words or null', () => {
-    const written = readSections({ sections: { PROGRESS: 'Signed ADB.' } }, current);
+    const written = readSections({ sections: { OVERVIEW: 'Signed ADB.' } }, current);
 
-    expect(readSections({ sections: { PROGRESS: '   ' } }, written)[0].body).toBeNull();
-    expect(readSections({ sections: { PROGRESS: null } }, written)[0].body).toBeNull();
+    expect(readSections({ sections: { OVERVIEW: '   ' } }, written)[0].body).toBeNull();
+    expect(readSections({ sections: { OVERVIEW: null } }, written)[0].body).toBeNull();
   });
 
   it('are only the report’s own, given as text, and not too long', () => {
@@ -225,14 +223,14 @@ describe('the written sections', () => {
       field: 'sections.RISKS',
       message: 'This report has no such section.',
     });
-    expect(refusal({ sections: { PROGRESS: 7 } })?.field).toBe('sections.PROGRESS');
-    expect(refusal({ sections: { OTHER: 'x'.repeat(4001) } })).toEqual({
-      field: 'sections.OTHER',
-      message: 'Keep Anything else to 4000 characters.',
+    expect(refusal({ sections: { OVERVIEW: 7 } })?.field).toBe('sections.OVERVIEW');
+    expect(refusal({ sections: { SUMMARY: 'x'.repeat(10_001) } })).toEqual({
+      field: 'sections.SUMMARY',
+      message: 'Keep Overall Summary to 10000 characters.',
     });
-    expect(readSections({ sections: { OTHER: 'x'.repeat(4000) } }, current)[3].body).toHaveLength(
-      4000,
-    );
+    expect(
+      readSections({ sections: { SUMMARY: 'x'.repeat(10_000) } }, current)[2].body,
+    ).toHaveLength(10_000);
   });
 
   it('keep the headings the report was started with, whatever the list says now', () => {
@@ -241,7 +239,7 @@ describe('the written sections', () => {
     expect(readSections({ sections: { NOTES: 'Kept.' } }, older)).toEqual([
       { key: 'NOTES', heading: 'Notes', body: 'Kept.' },
     ]);
-    expect(() => readSections({ sections: { PROGRESS: 'x' } }, older)).toThrow(
+    expect(() => readSections({ sections: { OVERVIEW: 'x' } }, older)).toThrow(
       InvalidMeetingReport,
     );
   });

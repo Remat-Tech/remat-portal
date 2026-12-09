@@ -3189,6 +3189,8 @@ export interface ClientsViews {
   setUp: boolean;
   /** Who holds which role. A portal System Administrator's. */
   manageRoles: boolean;
+  /** My pipeline. An associate's; a BD manager has the company pipeline in its place. */
+  myPipeline: boolean;
   /** Past proposals and financials, to start a new one from. Anybody with a role. #281. */
   pastProposals: boolean;
   /** The POC list and pages. Anybody with a role. #285. */
@@ -3413,18 +3415,23 @@ export interface Money {
 export type WaitingOnWhat =
   'DEMO' | 'PROPOSAL_RESPONSE' | 'PAPERWORK' | 'SIGNATURE' | 'CLIENT_DECISION' | 'OTHER';
 
-/** The seven stages, in order (CLI 18). #278. */
+/** The stages, in order (the user, 8 December 2026). #278. */
 export const DEAL_STAGES = [
   'DISCOVERY',
   'QUALIFICATION',
   'PROPOSAL',
+  'DEMO',
   'NEGOTIATION',
-  'CONTRACT_SIGNED',
   'POC',
-  'LIVE',
+  'CLOSE',
+  'IMPLEMENTATION',
+  'FOLLOW_UP',
 ] as const;
 
 export type DealStage = (typeof DEAL_STAGES)[number];
+
+/** A stage as a past move or report may name it: the two there were until 8 December 2026 too. */
+export type PastDealStage = DealStage | 'CONTRACT_SIGNED' | 'LIVE';
 
 /**
  * A stage a deal could be moved to by hand: whether it is open, and the server's sentence where it
@@ -3447,9 +3454,9 @@ export interface Deal {
   /** How far it has come, or where it ended. #278. */
   stage: DealStage;
   outcome: 'OPEN' | 'WON' | 'LOST' | 'EXITED';
-  /** Whether it will have a POC: null until somebody says, fixed once signed. */
+  /** Whether it will have a POC: null until somebody says, fixed once it starts or the deal closes. */
   hasPoc: boolean | null;
-  /** The POC it is in, started as its contract was signed; null before that or with none. #285. */
+  /** The POC it is in, or was won from; null before one starts, or with none. #285. */
   poc: {
     id: string;
     /** 2026-11-02. */
@@ -3471,15 +3478,15 @@ export interface Deal {
   createdAt: string;
   /** The qualification criteria still to tick before Negotiation (#284). Empty with no checklist. */
   openCriteria: string[];
-  /** The pre-POC gates still to tick before a deal with a POC is signed (#284). */
+  /** The pre-POC gates still to tick before it goes to POC (#284). */
   openGates: string[];
   /** What the person reading may do. The server's answer; it refuses the rest. */
   may: {
     /** Its figures and words: its owner's or a BD manager's, while it is open. */
     change: boolean;
-    /** Moving its stage by hand: the same, while it is open and not in its POC. */
+    /** Moving its stage by hand: the same, not in its POC, and once won until Follow up. */
     move: boolean;
-    /** Answering whether it will have a POC: the same, until its contract is signed. */
+    /** Answering whether it will have a POC: the same, until it starts or the deal closes. */
     decidePoc: boolean;
     /** Marking it lost: the same, while it is open and its POC has not started. #279. */
     lose: boolean;
@@ -3539,14 +3546,14 @@ export async function changeDeal(id: string, change: DealChange): Promise<Deal> 
   return request<Deal>('PATCH', `/api/clients/opportunities/${encodeURIComponent(id)}`, change);
 }
 
-/** Answers whether a deal will have a POC, and nothing else. Until its contract is signed. */
+/** Answers whether a deal will have a POC, and nothing else. Until it starts or the deal closes. */
 export async function answerDealPoc(id: string, hasPoc: boolean | null): Promise<Deal> {
   return request<Deal>('PATCH', `/api/clients/opportunities/${encodeURIComponent(id)}`, {
     hasPoc,
   });
 }
 
-/** Moves a deal to another stage. A move back needs a note. Live wins it. #278. */
+/** Moves a deal to another stage. A move back needs a note. Close wins it. #278. */
 export async function moveDeal(id: string, toStage: DealStage, note: string): Promise<Deal> {
   return request<Deal>('POST', `/api/clients/opportunities/${encodeURIComponent(id)}/stage`, {
     toStage,
@@ -3578,8 +3585,8 @@ export async function loseDeal(id: string, reasonId: string, note: string): Prom
 /** One move a deal made, or its opening at Discovery. */
 export interface DealStageChange {
   /** Null where this is the deal being opened. */
-  fromStage: DealStage | null;
-  toStage: DealStage;
+  fromStage: PastDealStage | null;
+  toStage: PastDealStage;
   toOutcome: Deal['outcome'];
   note: string | null;
   changedBy: ClientsNamed;
@@ -3607,8 +3614,8 @@ export type ClientActivityEntry =
       kind: 'STAGE';
       deal: ActivityDeal;
       /** Null where this is the deal being opened. */
-      fromStage: DealStage | null;
-      toStage: DealStage;
+      fromStage: PastDealStage | null;
+      toStage: PastDealStage;
       toOutcome: Deal['outcome'];
       note: string | null;
       by: ClientsNamed;
@@ -3683,6 +3690,15 @@ export interface PipelineEntry {
 /** My open deals, soonest next step first: overdue at the top, nothing planned last. */
 export async function myPipeline(): Promise<PipelineEntry[]> {
   const { deals } = await request<{ deals: PipelineEntry[] }>('GET', '/api/clients/pipeline');
+  return deals;
+}
+
+/**
+ * Won deals, at Close, Implementation or Follow up, soonest next step first: an associate's own, and
+ * everybody's for a BD manager.
+ */
+export async function wonDeals(): Promise<PipelineEntry[]> {
+  const { deals } = await request<{ deals: PipelineEntry[] }>('GET', '/api/clients/pipeline/won');
   return deals;
 }
 
@@ -3978,6 +3994,11 @@ export function documentDownloadPath(id: string): string {
   return `/api/clients/documents/${encodeURIComponent(id)}/download`;
 }
 
+/** Where a PDF is shown in the browser rather than saved. Asked for and answered as a download is. */
+export function documentOpenPath(id: string): string {
+  return `/api/clients/documents/${encodeURIComponent(id)}/open`;
+}
+
 /** Attaches a file to a deal, open or ended: anybody with a role. */
 export async function attachToDeal(dealId: string, file: File): Promise<ClientDocument> {
   return upload<ClientDocument>(
@@ -4176,7 +4197,7 @@ export type ReviewKind = 'DAY7' | 'WEEK6' | 'WEEK9';
 /** Foundation in weeks 1 to 3, Deepening in 4 to 6, Converting in 7 to 10. Worked out, never set. */
 export type PocPhase = 'FOUNDATION' | 'DEEPENING' | 'CONVERTING';
 
-/** A POC, for one deal, started as its contract was signed. */
+/** A POC, for one deal, started as the deal was moved to POC. */
 export interface Poc {
   id: string;
   client: { id: string; name: string; type: string };
@@ -4366,7 +4387,7 @@ export async function extendPoc(id: string, days: number, plan: string): Promise
   });
 }
 
-/** Ends it converted: its deal to Live, won, its value revised where one is given. #287. */
+/** Ends it converted: its deal to Close, won, its value revised where one is given. #287. */
 export async function convertPoc(
   id: string,
   value: { amount: string; currency: Currency } | null,
@@ -4561,13 +4582,12 @@ export interface MeetingReport {
   discardedAt: string | null;
 }
 
-/** My own reports, my draft if I have one, and the period a new one is offered. */
-export interface MyMeetingReports {
-  reports: MeetingReport[];
-  /** For a BD manager, everybody else's shared reports, newest first. Null for anybody else. */
+/** The meeting reports I have: an associate their own, a BD manager those shared. */
+export interface MeetingReportsList {
+  /** An associate's own, their draft, and the period a new one is offered. Null for a BD manager. */
+  mine: { reports: MeetingReport[]; draftId: string | null; nextPeriod: ReportPeriod } | null;
+  /** For a BD manager, every shared report, newest first. Null for anybody else. */
   shared: MeetingReport[] | null;
-  draftId: string | null;
-  nextPeriod: ReportPeriod;
 }
 
 /** A client's deal, as a report line names it. */
@@ -4595,8 +4615,8 @@ export interface ReportContents {
     client: { id: string; name: string };
     deal: ReportDeal;
     /** Null on the change that opened the deal. */
-    from: DealStage | null;
-    to: DealStage;
+    from: PastDealStage | null;
+    to: PastDealStage;
     outcome: 'OPEN' | 'WON' | 'LOST' | 'EXITED';
     note: string | null;
     by: { id: string; name: string };
@@ -4644,15 +4664,19 @@ export interface ReportTally {
   pocsTotal: number;
 }
 
-/** A report with its figures as saved, when they were saved, and what I may do to it. */
-/** One written section of a report: a placeholder heading until the team confirms. */
+/** One written section of a report. */
 export interface ReportSection {
   key: string;
   heading: string;
   /** Null where nothing is written. */
   body: string | null;
+  /** The heading it goes under with others: a client's paragraph, under the clients'. */
+  group?: string;
+  /** A list, each line of it a point. */
+  list?: boolean;
 }
 
+/** A report with its figures as saved, when they were saved, and what I may do to it. */
 export type MeetingReportView = MeetingReport & {
   contents: ReportContents;
   tally: ReportTally;
@@ -4668,8 +4692,8 @@ export async function meetingReport(id: string): Promise<MeetingReportView> {
   );
 }
 
-export async function myMeetingReports(): Promise<MyMeetingReports> {
-  return request<MyMeetingReports>('GET', '/api/clients/meeting-reports');
+export async function meetingReports(): Promise<MeetingReportsList> {
+  return request<MeetingReportsList>('GET', '/api/clients/meeting-reports');
 }
 
 /** A draft's new period, with its figures saved afresh for it. */
@@ -4695,19 +4719,22 @@ export async function shareMeetingReport(id: string): Promise<MeetingReportView>
   );
 }
 
+/** What a report may be downloaded as. */
+export type ReportFormat = 'pdf' | 'docx';
+
 /**
- * Saves a report as a PDF, named for its author and period. Anybody who may open it may, a draft
- * included, which the PDF marks as one.
+ * Saves a report as a PDF or a Word document, named for its author and period. Anybody who may open
+ * it may, a draft included.
  */
-export async function downloadMeetingReportPdf(id: string): Promise<void> {
-  await downloadPdf(
-    `/api/clients/meeting-reports/${encodeURIComponent(id)}/pdf`,
-    'meeting-report.pdf',
+export async function downloadMeetingReport(id: string, format: ReportFormat): Promise<void> {
+  await downloadReport(
+    `/api/clients/meeting-reports/${encodeURIComponent(id)}/${format}`,
+    `meeting-report.${format}`,
   );
 }
 
-/** Saves a PDF the server makes, under the name it gives, or this one. */
-async function downloadPdf(path: string, fallback: string): Promise<void> {
+/** Saves a file the server makes, under the name it gives, or this one. */
+async function downloadReport(path: string, fallback: string): Promise<void> {
   const response = await send(path, {
     method: 'GET',
     credentials: 'same-origin',
@@ -4777,10 +4804,9 @@ export interface CeoReport {
   discardedAt: string | null;
 }
 
-/** One associate's line of the team table, from the meeting reports they shared in the period. */
+/** One person's line of the team table, from what they logged in the period. */
 export interface CeoTeamRow {
   author: { id: string; name: string };
-  reports: number;
   activities: number;
   stageMoves: number;
   stepsDone: number;
@@ -4792,21 +4818,13 @@ export interface CeoTeamRow {
 export interface CeoReportView extends CeoReport {
   team: CeoTeamRow[];
   totals: Omit<CeoTeamRow, 'author'>;
-  /** What each associate wrote in the reports they shared, in the order they shared them. */
-  words: {
-    reportId: string;
-    author: { id: string; name: string };
-    period: ReportPeriod;
-    sharedAt: string;
-    sections: ReportSection[];
-  }[];
   /** The pipeline as it stood when the figures were saved. */
   pipeline: {
     recorded: Money[];
     opportunities: number;
     clients: number;
     noValue: number;
-    stages: { stage: DealStage; opportunities: number; recorded: Money[]; noValue: number }[];
+    stages: { stage: PastDealStage; opportunities: number; recorded: Money[]; noValue: number }[];
     pocs: Record<PocHealth, number>;
     pocsTotal: number;
   };
@@ -4860,6 +4878,6 @@ export async function submitCeoReport(id: string): Promise<CeoReportView> {
   return request<CeoReportView>('POST', ceoPath(id, '/submit'));
 }
 
-export async function downloadCeoReportPdf(id: string): Promise<void> {
-  await downloadPdf(ceoPath(id, '/pdf'), 'report-to-the-ceo.pdf');
+export async function downloadCeoReport(id: string, format: ReportFormat): Promise<void> {
+  await downloadReport(ceoPath(id, `/${format}`), `report-to-the-ceo.${format}`);
 }

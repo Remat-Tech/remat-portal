@@ -803,7 +803,7 @@ export interface ClientsOpportunityTable {
   reason_id: ColumnType<string | null, never, string | null>;
   /** Anything more said as it ended: which products a POC ran on, for an exit (#279). */
   end_note: ColumnType<string | null, never, string | null>;
-  /** The POC it is in, set once as its contract is signed, and kept (#285). */
+  /** The POC it is in, set once as it is moved to POC, and kept (#285). */
   poc_id: ColumnType<string | null, never, string>;
   /** BIGINT, which pg hands back as a string. */
   value_minor: Nullable<string, string | number>;
@@ -940,7 +940,7 @@ export interface ClientsNextStepTable {
 
 /**
  * A POC, for one client and one product line. #285, Clients SRS CLI 27 to CLI 31, TDD 4.3.
- * Started as the contract is signed; its client, line, client type and dates never change here,
+ * Started as its deal is moved to POC; its client, line, client type and dates never change here,
  * and none is deleted.
  */
 export interface ClientsPocTable {

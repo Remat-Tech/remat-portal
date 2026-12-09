@@ -13,8 +13,8 @@ import type { Database } from '../../core/db/index.js';
 import { recording } from '../../core/db/recording.js';
 import { type NewOutboxEmail, validateOutboxEmail } from '../../core/notification/outbox.js';
 import { EmailOutboxRepository } from '../../core/notification/outbox.db.js';
-import type { CeoReport, CeoReportFigures, CeoReportStatus, SharedReport } from './ceo-report.js';
-import type { Period, ReportFigures, ReportSection } from './meeting-report.js';
+import type { CeoReport, CeoReportFigures, CeoReportStatus } from './ceo-report.js';
+import type { Period, ReportSection } from './meeting-report.js';
 import type { CeoReportScope } from './policy.js';
 
 /** The index that holds an author to one draft at a time. */
@@ -122,44 +122,7 @@ export class ClientsCeoReportRepository {
     return row?.id;
   }
 
-  /**
-   * The meeting reports shared during a period, on the company's day (UTC), from anybody: their
-   * saved counts and what their authors wrote.
-   */
-  async sharedIn(period: Period): Promise<SharedReport[]> {
-    const rows = await this.db
-      .selectFrom('clients_meeting_report as m')
-      .innerJoin('employee as e', 'e.id', 'm.author_id')
-      .select([
-        'm.id',
-        'm.period_from',
-        'm.period_to',
-        'm.shared_at',
-        'm.figures',
-        'm.sections',
-        'e.id as author_id',
-        sql<string>`e.first_name || ' ' || e.last_name`.as('author_name'),
-      ])
-      .where('m.status', '=', 'SHARED')
-      .where(
-        sql<boolean>`(m.shared_at AT TIME ZONE 'UTC')::date
-                          BETWEEN ${period.from}::date AND ${period.to}::date`,
-      )
-      .orderBy('m.shared_at')
-      .orderBy('m.id')
-      .execute();
-
-    return rows.map((row) => ({
-      id: row.id,
-      author: { id: row.author_id, name: row.author_name },
-      period: { from: row.period_from, to: row.period_to },
-      sharedAt: row.shared_at as Date,
-      tally: (row.figures as ReportFigures).tally,
-      sections: row.sections as ReportSection[],
-    }));
-  }
-
-  /** A new draft, with its figures and empty sections. Throws {@link CeoDraftAlreadyThere}. */
+  /** A new draft, with its figures and sections. Throws {@link CeoDraftAlreadyThere}. */
   async add(
     by: Attribution,
     authorId: string,
@@ -191,26 +154,34 @@ export class ClientsCeoReportRepository {
     }
   }
 
-  /** A draft's figures saved afresh, as of now. False where it is no longer a draft. */
-  async saveFigures(by: Attribution, id: string, figures: CeoReportFigures): Promise<boolean> {
+  /** A draft's figures saved afresh, with its sections. False where it is no longer a draft. */
+  async saveFigures(
+    by: Attribution,
+    id: string,
+    figures: CeoReportFigures,
+    sections: readonly ReportSection[],
+  ): Promise<boolean> {
     return this.changeDraft(by, id, {
       figures: JSON.stringify(figures),
       figures_at: sql<Date>`now()`,
+      sections: JSON.stringify(sections),
     });
   }
 
-  /** A draft's new period, with its figures for it. False where it is no longer a draft. */
+  /** A draft's new period, its figures and sections for it. False where it is no longer a draft. */
   async changePeriod(
     by: Attribution,
     id: string,
     period: Period,
     figures: CeoReportFigures,
+    sections: readonly ReportSection[],
   ): Promise<boolean> {
     return this.changeDraft(by, id, {
       period_from: period.from,
       period_to: period.to,
       figures: JSON.stringify(figures),
       figures_at: sql<Date>`now()`,
+      sections: JSON.stringify(sections),
     });
   }
 

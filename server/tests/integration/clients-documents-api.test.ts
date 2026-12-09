@@ -690,6 +690,34 @@ describe('opening a document', () => {
     });
   });
 
+  /* The user, 8 December 2026: a PDF is shown in the browser, and nothing else ever is. */
+  it('shows a PDF in the browser, and sends anything else to its download', async () => {
+    const pdf = await attached(
+      await toDeal(deal, associate, { content: A_PDF, filename: 'Proposal.pdf' }),
+    );
+    const shown = await app.send('GET', `/api/clients/documents/${pdf.id}/open`, colleague);
+
+    expect(shown.status).toBe(200);
+    expect(Buffer.from(await shown.arrayBuffer()).equals(A_PDF)).toBe(true);
+    expect(shown.headers.get('content-type')).toBe('application/pdf');
+    expect(shown.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(shown.headers.get('content-disposition')).toBe(
+      `inline; filename="Proposal.pdf"; filename*=UTF-8''Proposal.pdf`,
+    );
+    expect(shown.headers.get('cache-control')).toBe('no-store');
+
+    const word = await attached(
+      await toDeal(deal, associate, { content: A_DOCX, filename: 'Proposal.docx' }),
+    );
+    const saved = await app.send('GET', `/api/clients/documents/${word.id}/open`, colleague);
+    expect(saved.status).toBe(302);
+    expect(saved.headers.get('location')).toBe('download');
+
+    expect((await app.send('GET', `/api/clients/documents/${pdf.id}/open`, nobody)).status).toBe(
+      404,
+    );
+  });
+
   /* NFR CLI SEC 04, asked on every request: no address for somebody without a role. */
   it('is refused silently to somebody with no role, for a real document', async () => {
     const document = await attached(await toDeal(deal, associate));
@@ -731,6 +759,12 @@ describe('opening a document', () => {
     expect(await refused(await download(rows[0].id, associate), 409)).toMatchObject({
       error: 'DocumentNotScanned',
     });
+    expect(
+      await refused(
+        await app.send('GET', `/api/clients/documents/${rows[0].id}/open`, associate),
+        409,
+      ),
+    ).toMatchObject({ error: 'DocumentNotScanned' });
   });
 });
 

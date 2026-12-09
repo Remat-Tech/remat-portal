@@ -327,14 +327,14 @@ describe('ticking a check', () => {
 /* ------------------------------------------------------------------- a POC's checks */
 
 describe("a POC's checklist", () => {
-  /** A Federation deal signed with a POC, which starts it (#285). Its POC's id. */
+  /** A Federation deal moved to POC, which starts it (#285). Its POC's id. */
   async function aPoc(): Promise<string> {
     const deal = await aDeal('Federation', 'NEGOTIATION');
     expect(
       (await app.send('PATCH', `/api/clients/opportunities/${deal}`, associate, { hasPoc: true }))
         .status,
     ).toBe(200);
-    await moved(deal, 'CONTRACT_SIGNED');
+    await moved(deal, 'POC');
 
     const { rows } = await admin.query<{ poc_id: string }>(
       'SELECT poc_id FROM clients_opportunity WHERE id = $1',

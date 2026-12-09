@@ -24,7 +24,7 @@ import type {
 } from './opportunity.js';
 import type { PipelineDeal } from './pipeline.js';
 import { type NewPoc, reviewStepsOf } from './poc.js';
-import { outcomeAt, type Stage, type StageChange } from './stage.js';
+import { isClosed, outcomeAt, type PastStage, type Stage, type StageChange } from './stage.js';
 
 /** The unique index that holds a client to one open deal per product (CLI 11). */
 const ONE_OPEN_PER_PRODUCT = 'uq_clients_opportunity_open';
@@ -35,7 +35,7 @@ const RETIRED_PRODUCT = 'clients_product_takes_new_deals';
 /** The trigger that keeps an ended deal as it ended (CLI 55, CLI 56). */
 const ENDED_IS_FIXED = 'clients_opportunity_ended_is_fixed';
 
-/** The trigger that settles the POC question once the contract is signed (CLI 19). */
+/** The trigger that settles the POC question once its POC starts or it closes (CLI 19). */
 const POC_DECISION_FIXED = 'clients_opportunity_poc_decision_fixed';
 
 /** The internal debriefs an exit gives (CLI 53): what, when, and one for each person named. */
@@ -125,6 +125,7 @@ export class ClientsOpportunityRepository {
    */
   async pipeline(ownerId: string): Promise<PipelineDeal[]> {
     const rows = await this.pipelineQuery()
+      .where('o.outcome', '=', 'OPEN')
       .where('o.owner_id', '=', ownerId)
       .orderBy(sql`ns.step_due_on IS NULL`)
       .orderBy('ns.step_due_on')
@@ -142,6 +143,7 @@ export class ClientsOpportunityRepository {
    */
   async companyPipeline(): Promise<PipelineDeal[]> {
     const rows = await this.pipelineQuery()
+      .where('o.outcome', '=', 'OPEN')
       .orderBy(sql`lower(c.name)`)
       .orderBy(sql`lower(p.name)`)
       .orderBy('o.id')
@@ -151,7 +153,25 @@ export class ClientsOpportunityRepository {
   }
 
   /**
-   * Open deals as a pipeline reads them: each with its client's type, its earliest open next step,
+   * Won deals, one person's or everybody's, as My pipeline reads its own: soonest next step first,
+   * and those with nothing planned after, the latest won first (the user, 8 December 2026).
+   */
+  async won(ownerId: string | null): Promise<PipelineDeal[]> {
+    let query = this.pipelineQuery().where('o.outcome', '=', 'WON');
+    if (ownerId !== null) query = query.where('o.owner_id', '=', ownerId);
+
+    const rows = await query
+      .orderBy(sql`ns.step_due_on IS NULL`)
+      .orderBy('ns.step_due_on')
+      .orderBy('o.ended_on', 'desc')
+      .orderBy('o.id', 'desc')
+      .execute();
+
+    return rows.map(pipelineDealFrom);
+  }
+
+  /**
+   * Deals as a pipeline reads them: each with its client's type, its earliest open next step,
    * whoever's it is, and the last day anything but a note was logged against it.
    */
   private pipelineQuery() {
@@ -192,8 +212,7 @@ export class ClientsOpportunityRepository {
             .whereRef('a.opportunity_id', '=', 'o.id')
             .where('a.kind', '<>', 'NOTE')
             .as('last_contact'),
-      ])
-      .where('o.outcome', '=', 'OPEN');
+      ]);
   }
 
   /**
@@ -319,17 +338,18 @@ export class ClientsOpportunityRepository {
    * Moves a deal from one stage to another: the one way a deal's stage or outcome changes (TDD 3,
    * 5). The caller has decided the move may be made; the database refuses it anyway if not.
    *
-   * In one transaction (TDD 5, step 7): the deal's stage, its outcome after (won at Live, CLI
-   * 25), the day it ended where it did, a row in its stage history (CLI 26), and on a win, its
-   * product added to what the client uses (CLI 04). Refused with {@link MovedMeanwhile} where the
-   * deal is no longer at `from`, so a move decided on a stale look is never made.
+   * In one transaction (TDD 5, step 7): the deal's stage, its outcome after (won at Close), the day
+   * it was won, and a row in its stage history (CLI 26). Refused with {@link MovedMeanwhile} where
+   * the deal is no longer at `from`, so a move decided on a stale look is never made.
    *
-   * Signing a deal with a POC starts it (#285): given `poc`, the move to Contract signed goes on
-   * in the same transaction, the POC made for the deal's client and line and the client's type
-   * as it is today (CLI 30), and the deal put in it at the POC stage, with that step in its
-   * history too. The database refuses a deal with a POC left at Contract signed.
+   * A won deal moves on to Implementation and Follow up, which changes its stage and nothing else:
+   * it keeps the day it was won. Reaching Follow up adds its product to what the client uses (CLI
+   * 04), since it has been implemented by then (the user, 8 December 2026).
    *
-   * A POC converting (#287) moves its deal from POC to Live: given `revaluedTo`, its value is
+   * Moving a deal to POC starts its POC: given `poc`, it is made in the same transaction, for the
+   * deal's client and line and the client's type as it is today (CLI 30), and the deal put in it.
+   *
+   * A POC converting (#287) moves its deal from POC to Close: given `revaluedTo`, its value is
    * revised first, while it is still open, and the new figures added to its history as the
    * conversion's (CLI 49), the old kept there. Its POC's open review meetings are closed by
    * whoever converted it, since the POC has ended.
@@ -351,16 +371,20 @@ export class ClientsOpportunityRepository {
           await revalueOnConversion(on, id, revaluedTo, changedBy);
         }
 
+        const pocId = poc === undefined ? undefined : await makePoc(on, id, poc, changedBy);
+
         const moved = await on
           .updateTable('clients_opportunity')
           .set({
             stage: move.to,
-            outcome,
-            ended_on: outcome === 'OPEN' ? null : today,
+            ...(isClosed(move.from)
+              ? {}
+              : { outcome, ended_on: outcome === 'OPEN' ? null : today }),
+            ...(pocId === undefined ? {} : { poc_id: pocId }),
           })
           .where('id', '=', id)
           .where('stage', '=', move.from)
-          .where('outcome', '=', 'OPEN')
+          .where('outcome', '=', outcomeAt(move.from))
           .returning(['client_id', 'product_id', 'poc_id'])
           .executeTakeFirst();
 
@@ -380,7 +404,7 @@ export class ClientsOpportunityRepository {
           })
           .execute();
 
-        if (outcome === 'WON') {
+        if (move.to === 'FOLLOW_UP') {
           await addWonProduct(on, moved.client_id, moved.product_id, id, today);
         }
 
@@ -388,8 +412,8 @@ export class ClientsOpportunityRepository {
           await closeReviewsOf(on, moved.poc_id, changedBy);
         }
 
-        if (poc !== undefined && move.to === 'CONTRACT_SIGNED') {
-          await startPoc(on, id, poc, changedBy);
+        if (poc !== undefined && pocId !== undefined) {
+          await planReviews(on, id, pocId, poc, changedBy);
         }
       });
     } catch (error) {
@@ -545,8 +569,8 @@ export class ClientsOpportunityRepository {
       ...stages.map((row): Activity => ({
         kind: 'STAGE',
         deal: { id: row.deal_id, productName: row.product_name },
-        fromStage: row.from_stage as Stage | null,
-        toStage: row.to_stage as Stage,
+        fromStage: row.from_stage as PastStage | null,
+        toStage: row.to_stage as PastStage,
         toOutcome: row.to_outcome as Outcome,
         note: row.note,
         by: { id: row.by_id, name: row.by_name },
@@ -590,8 +614,8 @@ export class ClientsOpportunityRepository {
       .execute();
 
     return rows.map((row) => ({
-      fromStage: row.from_stage as Stage | null,
-      toStage: row.to_stage as Stage,
+      fromStage: row.from_stage as PastStage | null,
+      toStage: row.to_stage as PastStage,
       toOutcome: row.to_outcome as Outcome,
       note: row.note,
       changedBy: { id: row.changed_by, name: row.changed_by_name },
@@ -648,16 +672,16 @@ function sameFigures(one: Figures, other: Figures): boolean {
 }
 
 /**
- * Starts the POC a deal's signing starts, inside the move's transaction (#285): made for the
- * deal's client and its product's line, with the client's type as it stands today (CLI 30), and
- * the deal moved on from Contract signed into it, which its history records (CLI 26).
+ * Makes the POC a deal is being moved into, inside the move's transaction (#285): for the deal's
+ * client and its product's line, with the client's type as it stands today (CLI 30). Before the
+ * deal is moved, since a deal at POC always names its own. Its id.
  */
-async function startPoc(
+async function makePoc(
   on: Kysely<Database>,
   dealId: string,
   poc: NewPoc,
   changedBy: string,
-): Promise<void> {
+): Promise<string> {
   const made = await on
     .insertInto('clients_poc')
     .columns([
@@ -688,31 +712,23 @@ async function startPoc(
     .returning('id')
     .executeTakeFirstOrThrow();
 
-  /* #286, CLI 35. Every POC starts On Track, put down to whoever signed it. */
+  /* #286, CLI 35. Every POC starts On Track, put down to whoever started it. */
   await on
     .insertInto('clients_poc_health')
     .values({ poc_id: made.id, health: 'ON_TRACK', set_by: changedBy })
     .execute();
 
-  await on
-    .updateTable('clients_opportunity')
-    .set({ stage: 'POC', poc_id: made.id })
-    .where('id', '=', dealId)
-    .where('stage', '=', 'CONTRACT_SIGNED')
-    .executeTakeFirstOrThrow();
+  return made.id;
+}
 
-  await on
-    .insertInto('clients_stage_change')
-    .values({
-      opportunity_id: dealId,
-      from_stage: 'CONTRACT_SIGNED',
-      to_stage: 'POC',
-      to_outcome: 'OPEN',
-      changed_by: changedBy,
-    })
-    .execute();
-
-  /* CLI 33. Its three review meetings, as next steps for its CS lead, dated from the start. */
+/** CLI 33. A POC's three review meetings, as next steps for its CS lead, dated from its start. */
+async function planReviews(
+  on: Kysely<Database>,
+  dealId: string,
+  pocId: string,
+  poc: NewPoc,
+  changedBy: string,
+): Promise<void> {
   const about = await on
     .selectFrom('clients_opportunity as o')
     .innerJoin('clients_client as c', 'c.id', 'o.client_id')
@@ -730,7 +746,7 @@ async function startPoc(
       }).map((review) => ({
         client_id: about.client_id,
         opportunity_id: dealId,
-        poc_id: made.id,
+        poc_id: pocId,
         review_kind: review.kind,
         description: review.description,
         due_on: review.dueOn,
@@ -743,8 +759,7 @@ async function startPoc(
 }
 
 /**
- * Puts a won deal's product on what the client uses, from today, naming the deal (CLI 04, CLI
- * 25). Where the client used it once and stopped, it is started again from today, named as won
+ * Puts a won deal's product on what the client uses, from today, naming the deal (CLI 04). Where the client used it once and stopped, it is started again from today, named as won
  * back by this deal; the audit log keeps the dates it had. Where they use it already, it is left
  * as it is.
  */

@@ -13,7 +13,7 @@ import { PeriodDialog } from './MeetingReports';
 /**
  * CEO reports in lists. #292, Clients SRS CLI 83.
  *
- * A BD manager's own, as a "CEO reports" section on My pipeline under the shared meeting reports:
+ * A BD manager's own, as a "CEO reports" section on Reports under the shared meeting reports:
  * a new one is offered the days since the last they submitted, or since the 1st of the month, and
  * one draft at a time opens instead of starting another. And the Chief Executive's, every report
  * submitted to them, on a page of its own: the one place in clients they have.
@@ -43,7 +43,7 @@ function useCeoReports(onSignedOut: () => void) {
   return { list, problem, load };
 }
 
-/** A BD manager's own CEO reports, on My pipeline. Nothing at all for anybody else. */
+/** A BD manager's own CEO reports, on Reports. Nothing at all for anybody else. */
 export function MyCeoReports({ onSignedOut }: { onSignedOut: () => void }) {
   const { list, problem, load } = useCeoReports(onSignedOut);
   const [drafting, setDrafting] = useState(false);
