@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   type DealOnTheLadder,
-  isSigned,
+  isClosed,
+  isPocSettled,
   outcomeAt,
   readStageMove,
   refusalOfMove,
@@ -37,69 +38,79 @@ function refusal(deal: DealOnTheLadder, toStage: Stage, note: string | null = nu
 }
 
 describe('the ladder', () => {
-  /* CLI 18. */
-  it('is the seven stages, in order', () => {
+  /* The user, 8 December 2026. */
+  it('is the stages the BD team works, in order', () => {
     expect(STAGES).toEqual([
       'DISCOVERY',
       'QUALIFICATION',
       'PROPOSAL',
+      'DEMO',
       'NEGOTIATION',
-      'CONTRACT_SIGNED',
       'POC',
-      'LIVE',
+      'CLOSE',
+      'IMPLEMENTATION',
+      'FOLLOW_UP',
     ]);
   });
 
-  /* CLI 25. */
-  it('wins a deal at Live, and nowhere else', () => {
-    expect(STAGES.filter((stage) => outcomeAt(stage) === 'WON')).toEqual(['LIVE']);
+  it('wins a deal at Close, and keeps it won after', () => {
+    const won = ['CLOSE', 'IMPLEMENTATION', 'FOLLOW_UP'];
+
+    expect(STAGES.filter((stage) => outcomeAt(stage) === 'WON')).toEqual(won);
+    expect(STAGES.filter(isClosed)).toEqual(won);
   });
 
-  it('counts a deal as signed from Contract signed onward', () => {
-    expect(STAGES.filter(isSigned)).toEqual(['CONTRACT_SIGNED', 'POC', 'LIVE']);
+  /* CLI 19. */
+  it('settles whether there is a POC once it starts', () => {
+    expect(STAGES.filter(isPocSettled)).toEqual(['POC', 'CLOSE', 'IMPLEMENTATION', 'FOLLOW_UP']);
   });
 });
 
 describe('moving a deal by hand', () => {
   /* CLI 20. */
   it('goes forward by one stage or several, up to Negotiation, with no POC answer', () => {
-    for (const to of ['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION'] as const) {
+    for (const to of ['QUALIFICATION', 'PROPOSAL', 'DEMO', 'NEGOTIATION'] as const) {
       expect(refusal(at('DISCOVERY'), to)).toBeNull();
     }
   });
 
   /* CLI 19. */
-  it('needs the POC question answered to reach Contract signed or beyond', () => {
-    expect(refusal(at('NEGOTIATION'), 'CONTRACT_SIGNED')).toBe('PocDecisionRequired');
-    expect(refusal(at('DISCOVERY'), 'LIVE')).toBe('PocDecisionRequired');
-    expect(refusal(at('NEGOTIATION', false), 'CONTRACT_SIGNED')).toBeNull();
-    expect(refusal(at('DISCOVERY', true), 'CONTRACT_SIGNED')).toBeNull();
+  it('needs the POC question answered to reach POC or Close', () => {
+    expect(refusal(at('NEGOTIATION'), 'POC')).toBe('PocDecisionRequired');
+    expect(refusal(at('DISCOVERY'), 'CLOSE')).toBe('PocDecisionRequired');
+    expect(refusal(at('NEGOTIATION', false), 'CLOSE')).toBeNull();
+    expect(refusal(at('DISCOVERY', true), 'POC')).toBeNull();
   });
 
   /* CLI 21. */
-  it('goes back before Contract signed only with a note', () => {
+  it('goes back before its POC or Close only with a note', () => {
     expect(refusal(at('NEGOTIATION'), 'DISCOVERY')).toBe('MovingBackNeedsANote');
     expect(refusal(at('NEGOTIATION'), 'DISCOVERY', 'Their CFO left')).toBeNull();
   });
 
   /* CLI 21, AC L06. */
-  it('never goes back from Contract signed, note or no note', () => {
-    expect(refusal(at('CONTRACT_SIGNED', false), 'PROPOSAL', 'Legal')).toBe(
-      'ContractSignedIsFinal',
-    );
+  it('never goes back once closed, note or no note', () => {
+    expect(refusal(at('CLOSE', false), 'PROPOSAL', 'Legal')).toBe('ClosedIsFinal');
+    expect(refusal(at('FOLLOW_UP', true), 'IMPLEMENTATION', 'Oops')).toBe('ClosedIsFinal');
   });
 
-  /* CLI 24, CLI 25, AC L04. */
-  it('goes to Live from Contract signed with no POC', () => {
-    expect(refusal(at('CONTRACT_SIGNED', false), 'LIVE')).toBeNull();
-    expect(refusal(at('NEGOTIATION', false), 'LIVE')).toBe('LiveAfterSigning');
+  it('goes to Implementation and Follow up only once closed, its checklist asked no more', () => {
+    expect(refusal(at('NEGOTIATION', false), 'IMPLEMENTATION')).toBe('ClosesFirst');
+    expect(refusal(at('DISCOVERY'), 'FOLLOW_UP')).toBe('ClosesFirst');
+    expect(refusal(at('CLOSE', false, ['Open'], ['Open']), 'IMPLEMENTATION')).toBeNull();
+    expect(refusal(at('CLOSE', true), 'FOLLOW_UP')).toBeNull();
+    expect(refusal(at('IMPLEMENTATION', true), 'FOLLOW_UP')).toBeNull();
   });
 
   /* CLI 24, AC L05. */
-  it('never takes a deal with a POC to Live, or into or out of its POC', () => {
-    expect(refusal(at('CONTRACT_SIGNED', true), 'LIVE')).toBe('PocDecides');
-    expect(refusal(at('CONTRACT_SIGNED', true), 'POC')).toBe('PocStartsIt');
-    expect(refusal(at('POC', true), 'LIVE')).toBe('PocDecides');
+  it('never closes a deal with a POC, or takes one out of its POC', () => {
+    expect(refusal(at('NEGOTIATION', true), 'CLOSE')).toBe('PocDecides');
+    expect(refusal(at('POC', true), 'CLOSE')).toBe('PocDecides');
+    expect(refusal(at('POC', true), 'NEGOTIATION', 'Back')).toBe('PocDecides');
+  });
+
+  it('takes no deal without a POC to POC', () => {
+    expect(refusal(at('NEGOTIATION', false), 'POC')).toBe('HasNoPoc');
   });
 
   it('is refused to where the deal is already', () => {
@@ -114,7 +125,8 @@ describe('moving a deal by hand', () => {
       expect(refusal(at('PROPOSAL', null, open), 'QUALIFICATION', 'back')).toBeNull();
       expect(refusal(at('QUALIFICATION', null, open), 'PROPOSAL')).toBeNull();
       expect(refusal(at('PROPOSAL', null, open), 'NEGOTIATION')).toBe('GateOpen');
-      expect(refusal(at('PROPOSAL', false, open), 'CONTRACT_SIGNED')).toBe('GateOpen');
+      expect(refusal(at('PROPOSAL', null, open), 'DEMO')).toBeNull();
+      expect(refusal(at('PROPOSAL', false, open), 'CLOSE')).toBe('GateOpen');
 
       expect(
         refusalOfMove(at('PROPOSAL', null, open), { toStage: 'NEGOTIATION', note: null }),
@@ -129,8 +141,8 @@ describe('moving a deal by hand', () => {
 
     /* The user, 24 November 2026: unticked after the gate, the next move waits for it. */
     it('holds every forward move after Negotiation too', () => {
-      expect(refusal(at('NEGOTIATION', false, open), 'CONTRACT_SIGNED')).toBe('GateOpen');
-      expect(refusal(at('CONTRACT_SIGNED', false, open), 'LIVE')).toBe('GateOpen');
+      expect(refusal(at('NEGOTIATION', false, open), 'CLOSE')).toBe('GateOpen');
+      expect(refusal(at('NEGOTIATION', true, open), 'POC')).toBe('GateOpen');
       expect(refusal(at('NEGOTIATION', false, open), 'PROPOSAL', 'Rethinking')).toBeNull();
     });
 
@@ -155,26 +167,26 @@ describe('moving a deal by hand', () => {
     });
   });
 
-  /* CLI 23, #284, #285: signing a deal with a POC starts it, so its gates come first. */
+  /* CLI 23, #284: moving a deal to POC starts it, so its gates come first. */
   describe('past the pre-POC gates', () => {
     const gates = ['Metrics agreed', 'User list final'];
 
-    it('signs a deal with a POC only with none open, and names those that are', () => {
-      expect(refusal(at('NEGOTIATION', true, [], gates), 'CONTRACT_SIGNED')).toBe('GateOpen');
+    it('starts its POC only with none open, and names those that are', () => {
+      expect(refusal(at('NEGOTIATION', true, [], gates), 'POC')).toBe('GateOpen');
       expect(
         refusalOfMove(at('NEGOTIATION', true, [], gates), {
-          toStage: 'CONTRACT_SIGNED',
+          toStage: 'POC',
           note: null,
         })?.message,
       ).toBe(
-        'The CreditStudio deal goes to Contract signed once its pre-POC gates are ticked, since ' +
-          'signing starts its POC. Still to tick: Metrics agreed; User list final.',
+        'The CreditStudio deal goes to POC once its pre-POC gates are ticked. Still to tick: ' +
+          'Metrics agreed; User list final.',
       );
-      expect(refusal(at('NEGOTIATION', true), 'CONTRACT_SIGNED')).toBeNull();
+      expect(refusal(at('NEGOTIATION', true), 'POC')).toBeNull();
     });
 
-    it('asks nothing of a deal without a POC, nor holds any stage before signing', () => {
-      expect(refusal(at('NEGOTIATION', false, [], gates), 'CONTRACT_SIGNED')).toBeNull();
+    it('asks nothing of a deal without a POC, nor holds any stage before POC', () => {
+      expect(refusal(at('NEGOTIATION', false, [], gates), 'CLOSE')).toBeNull();
       expect(refusal(at('PROPOSAL', true, [], gates), 'NEGOTIATION')).toBeNull();
     });
 
@@ -182,13 +194,13 @@ describe('moving a deal by hand', () => {
     it('names the criteria and the gates together where both are open', () => {
       expect(
         refusalOfMove(at('NEGOTIATION', true, ['Point person identified'], gates), {
-          toStage: 'CONTRACT_SIGNED',
+          toStage: 'POC',
           note: null,
         }),
       ).toMatchObject({
         name: 'GateOpen',
         message:
-          'The CreditStudio deal goes to Contract signed once its qualification criteria and ' +
+          'The CreditStudio deal goes to POC once its qualification criteria and ' +
           'pre-POC gates are ticked. Criteria still to tick: Point person identified. Gates still ' +
           'to tick: Metrics agreed; User list final.',
         criteria: ['Point person identified'],
@@ -201,12 +213,12 @@ describe('moving a deal by hand', () => {
   it('answers each refusal with a status and a sentence, never a five hundred', () => {
     const cases: [DealOnTheLadder, Stage, number][] = [
       [at('PROPOSAL'), 'PROPOSAL', 409],
-      [at('CONTRACT_SIGNED', false), 'PROPOSAL', 409],
+      [at('CLOSE', false), 'PROPOSAL', 409],
       [at('PROPOSAL'), 'DISCOVERY', 400],
-      [at('NEGOTIATION'), 'CONTRACT_SIGNED', 409],
-      [at('CONTRACT_SIGNED', true), 'POC', 409],
-      [at('CONTRACT_SIGNED', true), 'LIVE', 409],
-      [at('NEGOTIATION', false), 'LIVE', 409],
+      [at('NEGOTIATION'), 'CLOSE', 409],
+      [at('NEGOTIATION', false), 'POC', 409],
+      [at('NEGOTIATION', true), 'CLOSE', 409],
+      [at('NEGOTIATION', false), 'FOLLOW_UP', 409],
     ];
 
     for (const [deal, to, status] of cases) {
@@ -233,6 +245,8 @@ describe('reading a move', () => {
   it('refuses a stage there is not, and a note that is not text or too long', () => {
     for (const [body, field] of [
       [{ toStage: 'Proposal' }, 'toStage'],
+      /* Gone since 8 December 2026. */
+      [{ toStage: 'CONTRACT_SIGNED' }, 'toStage'],
       [null, 'toStage'],
       [{ toStage: 'PROPOSAL', note: 3 }, 'note'],
       [{ toStage: 'PROPOSAL', note: 'x'.repeat(2001) }, 'note'],

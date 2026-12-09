@@ -3,7 +3,6 @@ import {
   type ClientDocument,
   type ClientPage,
   clientDocuments,
-  documentDownloadPath,
   isNotSignedIn,
   removeDocument,
 } from '../../api';
@@ -11,7 +10,7 @@ import { AddButton } from '../../ActionButtons';
 import { day } from '../../format';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { LOGGED } from './Activity';
-import { AttachFileDialog, sizeInWords } from './AttachFile';
+import { AttachFileDialog, DocumentLink, sizeInWords } from './AttachFile';
 
 /**
  * A client's documents: every file on its deals and its activities, the latest first. #281,
@@ -168,13 +167,7 @@ function DocumentRow({
     <li className={document.removed === null ? undefined : 'is-ended'}>
       <div>
         <strong>
-          {document.downloadable ? (
-            <a href={documentDownloadPath(document.id)} download={document.filename}>
-              {document.filename}
-            </a>
-          ) : (
-            document.filename
-          )}
+          {document.downloadable ? <DocumentLink file={document} /> : document.filename}
         </strong>
         <small>
           {onInWords(document)} · {sizeInWords(document.sizeBytes)}

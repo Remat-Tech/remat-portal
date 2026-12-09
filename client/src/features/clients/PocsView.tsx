@@ -47,7 +47,7 @@ import { Dialog, DialogFoot, Field, InfoTip, standingInWords, useSending } from 
  * the ten weeks drawn with its phases and reviews, then its review meetings beside what is coming
  * and the deal it is for.
  *
- * A POC starts as its deal's contract is signed. Its phase, day and days to decision are the
+ * A POC starts as its deal is moved to POC. Its phase, day and days to decision are the
  * server's, worked out from the start and today, so they move on their own as the weeks pass.
  * Its health is set by its CS lead or a BD manager, and every change is kept (#286). Usage, the
  * flags, the checklist and the extension join the page with #286, #284 and #287.
@@ -218,7 +218,7 @@ export function PocsList({ onSignedOut }: { onSignedOut: () => void }) {
           {pocs === undefined ? null : (
             <p className="muted">
               {pocs.length === 0
-                ? 'No POC is running. One starts when a deal with a POC has its contract signed.'
+                ? 'No POC is running. One starts when a deal is moved to POC.'
                 : 'Every POC running, the soonest to be decided first.'}
             </p>
           )}
@@ -350,8 +350,8 @@ export function PocView({ id, onSignedOut }: { id: string; onSignedOut: () => vo
                 <h2>{poc.client.name}</h2>
               </div>
               <p className="clients-poc-sub">
-                {poc.deal.productName} · started {day(poc.startedOn)}, when the contract was signed
-                · <a href={`#/clients/client/${poc.client.id}`}>Open the client</a>
+                {poc.deal.productName} · started {day(poc.startedOn)} ·{' '}
+                <a href={`#/clients/client/${poc.client.id}`}>Open the client</a>
               </p>
             </div>
 
@@ -936,7 +936,7 @@ function DecisionCard({
                 </strong>
                 <small>
                   {poc.deal.outcome === 'WON'
-                    ? `The ${poc.deal.productName} deal is live and won.`
+                    ? `The ${poc.deal.productName} deal is closed and won.`
                     : `The ${poc.deal.productName} deal was exited.`}
                 </small>
               </>
@@ -998,7 +998,7 @@ function DealCard({ poc }: { poc: PocPage }) {
         <li>
           <div>
             <strong>{STAGE_NAME[poc.deal.stage]}</strong>
-            <Ladder deal={poc.deal} />
+            <Ladder deal={{ ...poc.deal, hasPoc: true }} />
           </div>
         </li>
         <li>
@@ -1534,7 +1534,7 @@ function ExtendDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
 }
 
 /**
- * Converting it: the deal goes to Live and is won. A new value may be given, which is kept
+ * Converting it: the deal goes to Close and is won. A new value may be given, which is kept
  * beside the old one in the deal's history; left blank, the value stays as it is.
  */
 function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
@@ -1546,7 +1546,7 @@ function ConvertDialog({ poc, onDone, onClose, onSignedOut }: DialogProps) {
   return (
     <Dialog
       title="Convert the POC"
-      intro={`${poc.client.name} · the ${poc.deal.productName} deal goes live, and is won.`}
+      intro={`${poc.client.name} · the ${poc.deal.productName} deal goes to Close, and is won.`}
       onClose={onClose}
     >
       <form

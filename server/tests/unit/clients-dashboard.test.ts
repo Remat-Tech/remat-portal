@@ -54,7 +54,7 @@ describe('where every open deal sits', () => {
     const { stages } = dashboardOf([], [], [], TODAY);
 
     expect(stages.map((one) => one.stage)).toEqual(OPEN_STAGES);
-    expect(OPEN_STAGES).not.toContain('LIVE');
+    expect(OPEN_STAGES).not.toContain('CLOSE');
     expect(stages.every((one) => one.opportunities === 0 && one.recorded.length === 0)).toBe(true);
   });
 

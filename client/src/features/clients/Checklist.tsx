@@ -33,7 +33,7 @@ const GROUP_NAMES: Record<ChecklistGroup, string> = {
 
 const GROUP_HINTS: Partial<Record<ChecklistGroup, string>> = {
   QUALIFICATION: 'Every one ticked before the deal goes to Negotiation.',
-  PRE_POC: 'Every one ticked before a deal with a POC is signed, which starts the POC.',
+  PRE_POC: 'Every one ticked before the deal goes to POC.',
 };
 
 /** Whose checklist to show: a deal's criteria and gates, or a POC's phase checks. */

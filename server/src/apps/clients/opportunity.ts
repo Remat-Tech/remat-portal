@@ -66,9 +66,9 @@ export interface Opportunity {
   /** How far it has come (CLI 18). Where it ended, once it has. */
   stage: Stage;
   outcome: Outcome;
-  /** Whether it will have a POC: null until somebody says, fixed once signed (CLI 19). */
+  /** Whether it will have a POC: null until somebody says, fixed once it starts or the deal closes (CLI 19). */
   hasPoc: boolean | null;
-  /** The POC it is in, started as its contract was signed; null before that, or with none (#285). */
+  /** The POC it is in, or was won from; null before one starts, or with none (#285). */
   poc: PocOfADeal | null;
   /** The day it was won, lost or exited; null while it is open (CLI 25). */
   endedOn: CalendarDate | null;
@@ -93,8 +93,8 @@ export interface Opportunity {
    */
   openCriteria: string[];
   /**
-   * The pre-POC gates still to tick before it may be signed with a POC, which starts the POC (CLI
-   * 23, #284, #285), worked out as {@link openCriteria} is. Only a deal with a POC is held to them.
+   * The pre-POC gates still to tick before it may go to POC, which starts the POC (CLI 23, #284),
+   * worked out as {@link openCriteria} is. Only a deal with a POC is held to them.
    */
   openGates: string[];
 }
@@ -126,9 +126,12 @@ export interface ValueChange {
 export interface DealPermissions {
   /** Its figures and words: its owner's or a BD manager's, while it is open (CLI 13). */
   change: boolean;
-  /** Moving its stage by hand: the same people, while it is open and not in its POC (#278). */
+  /**
+   * Moving its stage by hand: the same people, while it is open and not in its POC (#278), and once
+   * won until it reaches Follow up.
+   */
   move: boolean;
-  /** Answering whether it will have a POC: the same people, until its contract is signed. */
+  /** Answering whether it will have a POC: the same people, until it starts or the deal closes. */
   decidePoc: boolean;
   /** Marking it lost: the same people, while it is open and its POC has not started (#279). */
   lose: boolean;

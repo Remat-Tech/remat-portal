@@ -6,9 +6,8 @@
  * whoever writes, so a path that forgot a rule here would still be refused there.
  *
  * Moves made by hand come through {@link StageService.move}, and a deal marked lost through
- * {@link StageService.lose} (#279), which ends it where it stands. A deal with a POC goes into it as
- * its contract is signed, by the same move (#285): signing starts the POC. Out of it, its POC
- * decides, through `stage-for-poc.ts`, which only the POC service may call (TDD 5).
+ * {@link StageService.lose} (#279), which ends it where it stands. Moving a deal to POC starts its
+ * POC, by the same move (the user, 8 December 2026). Out of it, its POC decides, through `stage-for-poc.ts`, which only the POC service may call (TDD 5).
  */
 
 import type { Actor } from '../../core/auth/actor.js';
@@ -128,10 +127,10 @@ export class StageService {
    * Moves a deal to another stage by hand: `{ toStage, note? }`. Its owner's or a BD manager's
    * (CLI 13); anybody else with a role is told whose it is.
    *
-   * Forward by one stage or several (CLI 20), back with a note before Contract signed and never
-   * after (CLI 21), to Contract signed only with the POC question answered (CLI 19), and to Live
-   * only from Contract signed with no POC (CLI 24), which wins it (CLI 25). Never into or out of
-   * a POC: its POC does that. Each refusal says what is in the way.
+   * Forward by one stage or several (CLI 20), and back with a note before its POC or Close and never
+   * after (CLI 21). To POC, which starts it, or to Close, which wins it, only with the POC question
+   * answered (CLI 19); never out of a POC, which its POC does (CLI 24). A won deal goes on to
+   * Implementation and Follow up. Each refusal says what is in the way.
    */
   async move(actor: Actor, id: string, body: unknown): Promise<DealView> {
     const access = await accessOf(actor, this.grants);
@@ -140,7 +139,7 @@ export class StageService {
     const deal = await this.opportunityOrRefuse(id);
     this.guard.enforce(clientsPolicy.changeDeal(actor, access, deal));
 
-    if (deal.outcome !== 'OPEN') {
+    if (deal.outcome !== 'OPEN' && deal.outcome !== 'WON') {
       throw new OpportunityEnded(deal.product.name, deal.outcome);
     }
 
@@ -158,9 +157,7 @@ export class StageService {
         id,
         { from: deal.stage, to: move.toStage, note: move.note },
         today,
-        move.toStage === 'CONTRACT_SIGNED' && deal.hasPoc === true
-          ? pocStartedBySigning(deal, today)
-          : undefined,
+        move.toStage === 'POC' ? pocStartedBy(deal, today) : undefined,
       );
     } catch (error) {
       if (error instanceof MovedMeanwhile) throw new StageMovedMeanwhile();
@@ -198,10 +195,10 @@ export class StageService {
 }
 
 /**
- * The POC a deal's signing starts (#285): that day, decided ten weeks later (CLI 31), and run by
+ * The POC that moving a deal to POC starts (#285): that day, decided ten weeks later (CLI 31), and run by
  * the deal's owner (the user, #279), whether or not they still hold a clients role. One who does
  * not is flagged as needing reassignment rather than refused (the user, 19 November 2026, CLI 96).
  */
-function pocStartedBySigning(deal: Opportunity, today: CalendarDate): NewPoc {
+function pocStartedBy(deal: Opportunity, today: CalendarDate): NewPoc {
   return { csLeadId: deal.owner.id, startedOn: today, decisionOn: decisionDateOf(today) };
 }

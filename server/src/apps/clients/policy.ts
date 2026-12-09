@@ -91,7 +91,7 @@ export interface PocSubject {
 
 /**
  * A checklist item to tick or untick (CLI 41). A qualification criterion or pre-POC gate sits on
- * a deal and is its owner's (the gates moved there with #285, since signing starts the POC); a
+ * a deal and is its owner's (the gates are met before its POC starts, so there is no POC yet); a
  * phase check sits on a POC and is its CS lead's or the owner of any deal the POC covers (TDD 11,
  * `/checks/{id}/tick`).
  */

@@ -2,12 +2,13 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   changeMeetingReport,
   discardMeetingReport,
-  downloadMeetingReportPdf,
+  downloadMeetingReport,
   isNotSignedIn,
   meetingReport,
   shareMeetingReport,
   type MeetingReportView,
   type ReportContents,
+  type ReportFormat,
   type ReportStep,
   type ReportTally,
   updateMeetingReportFigures,
@@ -21,7 +22,13 @@ import { STAGE_NAME } from './Deals';
 import { PeriodDialog } from './MeetingReports';
 import { HEALTH_NAME, HealthPill } from './PocsView';
 import { Count, Tile, Tiles } from './Tiles';
-import { ConfirmDialog, SectionsDialog, todayInAccra, WrittenSections } from './ReportParts';
+import {
+  ConfirmDialog,
+  DownloadMenu,
+  SectionsDialog,
+  todayInAccra,
+  WrittenSections,
+} from './ReportParts';
 
 const STATUS_NAME: Record<MeetingReportView['status'], string> = {
   DRAFT: 'Draft',
@@ -39,8 +46,8 @@ const STATUS_NAME: Record<MeetingReportView['status'], string> = {
  * All as saved with the report, when the draft was started or its author last updated them, so
  * nothing changed afterwards changes what it says. Its author may change a draft's period, which
  * saves the figures afresh, or discard it, or share it, which fixes it and lets every BD manager
- * read it (the user, 25 November 2026). Whoever may open it may download it as a PDF, a draft
- * marked as one.
+ * read it (the user, 25 November 2026). Whoever may open it may download its words, as a PDF or a
+ * Word document, a draft included; the figures stay here (the user, 8 December 2026).
  */
 export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut: () => void }) {
   const [report, setReport] = useState<MeetingReportView | undefined>(undefined);
@@ -69,9 +76,9 @@ export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut
 
   const [downloading, setDownloading] = useState(false);
 
-  const download = () => {
+  const download = (format: ReportFormat) => {
     setDownloading(true);
-    downloadMeetingReportPdf(id)
+    downloadMeetingReport(id, format)
       .then(() => {
         setProblem(undefined);
       })
@@ -137,11 +144,9 @@ export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut
             </div>
           </header>
 
-          <p className="clients-report-asof">
+          <div className="clients-report-asof">
             <span className="muted">Figures as of {moment(report.figuresAt)}</span>
-            <button type="button" disabled={downloading} onClick={download}>
-              {downloading ? 'Preparing…' : 'Download PDF'}
-            </button>
+            <DownloadMenu busy={downloading} disabled={downloading} onPick={download} />
             {report.may.change ? (
               <>
                 <button
@@ -178,12 +183,12 @@ export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut
                 </button>
               </>
             ) : null}
-          </p>
+          </div>
 
           {open === 'period' ? (
             <PeriodDialog
               title="Change the period"
-              intro="The days it covers. Its figures are saved afresh for them."
+              intro="The days it covers. Its figures are filled in afresh for them, and so are the words you haven't changed."
               initial={report.period}
               latest={todayInAccra()}
               doing="Saving…"
@@ -218,7 +223,7 @@ export function MeetingReportPage({ id, onSignedOut }: { id: string; onSignedOut
                manager may read it and is emailed (the user, 25 November 2026). */
             <ConfirmDialog
               title="Share this report?"
-              intro="Its figures are saved as they stand now, and it can't be changed after. The BD managers can then read it, and each gets an email."
+              intro="Its figures are saved as they stand now and its words as you see them, and it can't be changed after. The BD managers can then read it, and each gets an email."
               doing="Sharing…"
               done="Share"
               run={() =>

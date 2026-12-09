@@ -184,6 +184,7 @@ export async function startClientsApp(
       guard,
       grants,
       new ClientsCeoReportRepository(db),
+      new ClientsReportContentsRepository(db),
       dashboard,
       chiefExecutive,
       new EmployeeRepository(db),

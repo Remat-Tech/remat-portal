@@ -5,10 +5,9 @@ import { databaseForThisFile } from '../setup/test-database.js';
 import { PINNED_DATE } from '../setup/pinned-date.js';
 import { seed } from '../../seeds/seed.mjs';
 import { type Database, databaseFor } from '../../src/core/db/index.js';
-import { freshSections, tallyOf } from '../../src/apps/clients/meeting-report.js';
 import { ClientsRoleRepository } from '../../src/apps/clients/role.db.js';
-import { pinCurrentDate } from '../../src/core/calendar/time.js';
 import { type Asker, type ClientsApp, startClientsApp } from '../support/clients-app.js';
+import { paragraphsOf } from '../support/docx.js';
 import { recordingDenials } from '../support/recording-denials.js';
 
 /**
@@ -44,9 +43,8 @@ interface Ceo {
   status: string;
   submittedAt: string | null;
   submittedTo: { id: string; name: string } | null;
-  team: { author: { id: string }; reports: number; activities: number; stepsOverdue: number }[];
-  totals: { reports: number; activities: number; stageMoves: number; stepsOverdue: number };
-  words: { reportId: string; author: { id: string }; sections: { body: string | null }[] }[];
+  team: { author: { id: string }; activities: number; stepsOverdue: number }[];
+  totals: { activities: number; stageMoves: number; stepsOverdue: number };
   pipeline: {
     recorded: { amountMinor: number; currency: string }[];
     opportunities: number;
@@ -124,53 +122,41 @@ async function read(id: string, as: Asker = bdManager): Promise<Ceo> {
   return (await response.json()) as Ceo;
 }
 
-/**
- * A meeting report shared at a moment, written straight to the table with a tally of `activities`
- * calls, `overdue` steps overdue, and what its author wrote in its first section.
- */
-async function aSharedMeetingReport(
-  author: string,
-  sharedAt: string,
-  shape: { activities?: number; overdue?: number; words?: string | null } = {},
-): Promise<string> {
-  const contents = {
-    activities: Array.from({ length: shape.activities ?? 0 }, (_, index) => ({
-      id: String(index),
-      happenedOn: '2026-10-05',
-      kind: 'CALL' as const,
-      client: { id: '1', name: 'Ecobank' },
-      deal: null,
-      withWhom: null,
-      outcome: null,
-    })),
-    stageMoves: [],
-    stepsDone: [],
-    stepsOverdue: Array.from({ length: shape.overdue ?? 0 }, (_, index) => ({
-      id: String(index),
-      description: 'Send the pricing',
-      client: { id: '1', name: 'Ecobank' },
-      deal: null,
-      dueOn: '2026-10-05',
-      doneOn: null,
-    })),
-    pocs: [],
-  };
-  const sections = freshSections().map((section, index) =>
-    index === 0 ? { ...section, body: shape.words ?? null } : section,
-  );
-
+/** A client of somebody's, by name. */
+async function aClient(name: string, owner: string = people.officer): Promise<string> {
   const { rows } = await admin.query<{ id: string }>(
-    `INSERT INTO clients_meeting_report
-            (author_id, period_from, period_to, status, shared_at, figures, sections)
-     VALUES ($1, '2026-10-01', '2026-10-14', 'SHARED', $2, $3, $4) RETURNING id`,
-    [
-      author,
-      sharedAt,
-      JSON.stringify({ contents, tally: tallyOf(contents) }),
-      JSON.stringify(sections),
-    ],
+    `INSERT INTO clients_client (name, type_id, owner_id)
+     SELECT $1, id, $2::bigint FROM clients_client_type WHERE name = 'Bank' RETURNING id`,
+    [name, owner],
   );
   return rows[0].id;
+}
+
+/** `count` calls to a client logged by somebody on a day, each with what came of it. */
+async function calls(
+  client: string,
+  by: string,
+  on: string,
+  count = 1,
+  outcome = 'They want a demo',
+) {
+  for (let made = 0; made < count; made += 1) {
+    await admin.query(
+      `INSERT INTO clients_activity (client_id, kind, happened_on, logged_by, outcome)
+       VALUES ($1, 'CALL', $2, $3, $4)`,
+      [client, on, by, outcome],
+    );
+  }
+}
+
+/** A next step of somebody's for a client, due on a day, made early in October. */
+async function aStep(client: string, owner: string, description: string, dueOn: string) {
+  await admin.query(
+    `INSERT INTO clients_next_step (client_id, description, due_on, owner_id, source, created_by,
+                                    created_at)
+     VALUES ($1, $2, $3, $4, 'MANUAL', $4, '2026-10-02T09:00:00Z')`,
+    [client, description, dueOn, owner],
+  );
 }
 
 /** An open deal with a value, for the pipeline. */
@@ -267,41 +253,27 @@ describe('a BD manager drafting a CEO report', () => {
 /* ------------------------------------------------------------- task 2: what it is built from */
 
 describe('what a CEO report is built from', () => {
-  it('takes the meeting reports shared during its period, and what their authors wrote', async () => {
-    const early = await aSharedMeetingReport(people.officer, '2026-10-05T09:00:00Z', {
-      activities: 3,
-      overdue: 1,
-      words: 'Signed Ecobank.',
-    });
-    const lastDay = await aSharedMeetingReport(people.officer, `${TODAY}T23:30:00Z`, {
-      activities: 2,
-    });
-    const colleagues = await aSharedMeetingReport(people.teamLead, '2026-10-12T09:00:00Z', {
-      activities: 4,
-      overdue: 2,
-    });
-    /* Shared before the period, and a draft: neither is in it. */
-    await aSharedMeetingReport(people.officer, '2026-09-30T23:30:00Z', { activities: 9 });
-    await admin.query(
-      `INSERT INTO clients_meeting_report (author_id, period_from, period_to, figures)
-       VALUES ($1, '2026-10-01', '2026-10-14', '{}')`,
-      [people.teamLead],
-    );
+  /* The company's pipeline, not the associates' reports (the user, 9 December 2026). */
+  it('takes everybody’s logged work in its period, with a row for each person', async () => {
+    const ecobank = await aClient('Ecobank');
+    await calls(ecobank, people.officer, '2026-10-05', 3);
+    await calls(ecobank, people.teamLead, TODAY, 4);
+    await calls(ecobank, people.commercialDirector, '2026-10-12');
+    await aStep(ecobank, people.officer, 'Send the pricing', '2026-10-20');
+    /* Before the period: not in it. */
+    await calls(ecobank, people.officer, '2026-09-30', 9);
 
     const report = await draft();
 
-    expect(report.totals).toMatchObject({ reports: 3, activities: 9, stepsOverdue: 3 });
-    const rows = report.team
-      .map((row) => [row.author.id, row.reports, row.activities, row.stepsOverdue])
-      .sort((one, other) => String(one[0]).localeCompare(String(other[0])));
-    expect(rows).toEqual(
-      [
-        [people.teamLead, 1, 4, 2],
-        [people.officer, 2, 5, 1],
-      ].sort((one, other) => String(one[0]).localeCompare(String(other[0]))),
+    expect(report.totals).toMatchObject({ activities: 8, stepsOverdue: 1 });
+    const rows = new Map(
+      report.team.map((row) => [row.author.id, [row.activities, row.stepsOverdue]]),
     );
-    expect(report.words.map((one) => one.reportId)).toEqual([early, colleagues, lastDay]);
-    expect(report.words[0].sections[0].body).toBe('Signed Ecobank.');
+    expect(Object.fromEntries(rows)).toEqual({
+      [people.officer]: [3, 1],
+      [people.teamLead]: [4, 0],
+      [people.commercialDirector]: [1, 0],
+    });
   });
 
   it('takes the pipeline as it stands', async () => {
@@ -320,13 +292,60 @@ describe('what a CEO report is built from', () => {
     expect(report.pipeline.stages.find((one) => one.stage === 'DISCOVERY')?.opportunities).toBe(3);
   });
 
-  it('starts with the BD manager’s four placeholder sections, empty', async () => {
-    expect((await draft()).sections).toEqual([
-      { key: 'HIGHLIGHTS', heading: 'Highlights', body: null },
-      { key: 'RISKS', heading: 'Risks and where I need support', body: null },
-      { key: 'OUTLOOK', heading: 'Outlook for the next period', body: null },
-      { key: 'OTHER', heading: 'Anything else', body: null },
+  /* As the weekly report to management has them: the user, 8 December 2026. */
+  it('starts under the headings of the weekly report, saying so where nothing was logged', async () => {
+    expect((await draft()).sections.map((one) => [one.key, one.heading, one.body])).toEqual([
+      ['EXECUTIVE_SUMMARY', 'Executive Summary', 'No client activity was logged in this period.'],
+      ['ACHIEVEMENTS', 'Key Achievements', null],
+      ['OUTSTANDING', 'Outstanding Matters', null],
+      ['PRIORITIES', 'Next Week Priorities', null],
+      ['CONCLUSION', 'Conclusion', null],
     ]);
+  });
+
+  /* Every section, from the company's pipeline (the user, 9 December 2026). */
+  it('is filled in from the company’s pipeline, and again but for what is reworded', async () => {
+    const ecobank = await aClient('Ecobank');
+    await calls(ecobank, people.officer, '2026-10-05');
+    await aStep(ecobank, people.officer, 'Send the pricing', '2026-10-20');
+    await aStep(ecobank, people.teamLead, 'Book the demo', '2026-11-03');
+
+    const drafted = await draft();
+    expect(drafted.sections.map((one) => [one.key, one.body])).toEqual([
+      [
+        'EXECUTIVE_SUMMARY',
+        'In this period the team worked with Ecobank. ' +
+          'Next steps with Ecobank remain outstanding.',
+      ],
+      [
+        `CLIENT_${ecobank}`,
+        'A call was held on 5 October. They want a demo. ' +
+          'The step to send the pricing (due 20 October) remains outstanding. ' +
+          'The next step is to book the demo by 3 November.',
+      ],
+      ['ACHIEVEMENTS', null],
+      ['OUTSTANDING', 'Ecobank: send the pricing, due 20 October.'],
+      ['PRIORITIES', 'Ecobank: book the demo, by 3 November.'],
+      [
+        'CONCLUSION',
+        'In this period the team progressed work with Ecobank. Next the focus turns to the ' +
+          'next steps with Ecobank, and to closing out what remains outstanding.',
+      ],
+    ]);
+
+    await send('PATCH', `/${drafted.id}/sections`, bdManager, {
+      sections: { [`CLIENT_${ecobank}`]: 'Ecobank are keen.' },
+    });
+    const adb = await aClient('ADB', people.teamLead);
+    await calls(adb, people.teamLead, '2026-10-06', 1, 'Pricing agreed.');
+
+    const updated = (await (await send('POST', `/${drafted.id}/figures`)).json()) as Ceo;
+    const body = (key: string) => updated.sections.find((section) => section.key === key)?.body;
+    expect(body(`CLIENT_${ecobank}`)).toBe('Ecobank are keen.');
+    expect(body(`CLIENT_${adb}`)).toBe('A call was held on 6 October. Pricing agreed.');
+    expect(body('EXECUTIVE_SUMMARY')).toMatch(
+      /^In this period the team worked with Ecobank and ADB\./,
+    );
   });
 });
 
@@ -334,11 +353,12 @@ describe('what a CEO report is built from', () => {
 
 describe('the figures saved with a CEO report', () => {
   it('are kept as they were, and saved afresh when its author asks', async () => {
-    await aSharedMeetingReport(people.officer, '2026-10-05T09:00:00Z', { activities: 3 });
+    const ecobank = await aClient('Ecobank');
+    await calls(ecobank, people.officer, '2026-10-05', 3);
     const drafted = await draft();
 
-    await aSharedMeetingReport(people.teamLead, '2026-10-06T09:00:00Z', { activities: 4 });
-    await anOpenDeal('Ecobank', 1_000_000);
+    await calls(ecobank, people.teamLead, '2026-10-06', 4);
+    await anOpenDeal('ADB', 1_000_000);
 
     const later = await read(drafted.id);
     expect(later.totals.activities).toBe(3);
@@ -357,27 +377,28 @@ describe('the figures saved with a CEO report', () => {
 
 describe('changing a CEO report', () => {
   it('takes a new period, saving its figures for it', async () => {
-    await aSharedMeetingReport(people.officer, '2026-10-05T09:00:00Z', { activities: 3 });
+    await calls(await aClient('Ecobank'), people.officer, '2026-10-05', 3);
     const drafted = await draft(bdManager, { from: '2026-10-10' });
-    expect(drafted.totals.reports).toBe(0);
+    expect(drafted.totals.activities).toBe(0);
 
     const response = await send('PATCH', `/${drafted.id}`, bdManager, { from: '2026-10-01' });
     expect(response.status).toBe(200);
-    expect(((await response.json()) as Ceo).totals.reports).toBe(1);
+    expect(((await response.json()) as Ceo).totals.activities).toBe(3);
   });
 
   it('takes the BD manager’s words, those left out kept', async () => {
     const drafted = await draft();
 
     await send('PATCH', `/${drafted.id}/sections`, bdManager, {
-      sections: { HIGHLIGHTS: 'Fidelity signed.', RISKS: 'ADB pricing.' },
+      sections: { EXECUTIVE_SUMMARY: 'Fidelity signed.', OUTSTANDING: 'ADB pricing.' },
     });
     const response = await send('PATCH', `/${drafted.id}/sections`, bdManager, {
-      sections: { RISKS: null },
+      sections: { OUTSTANDING: null },
     });
     expect(response.status).toBe(200);
     expect(((await response.json()) as Ceo).sections.map((one) => one.body)).toEqual([
       'Fidelity signed.',
+      null,
       null,
       null,
       null,
@@ -420,7 +441,7 @@ describe('changing a CEO report', () => {
 
     for (const response of [
       await send('PATCH', `/${drafted.id}`, bdManager, { from: '2026-10-02' }),
-      await send('PATCH', `/${drafted.id}/sections`, bdManager, { sections: { OTHER: 'x' } }),
+      await send('PATCH', `/${drafted.id}/sections`, bdManager, { sections: { CONCLUSION: 'x' } }),
       await send('POST', `/${drafted.id}/figures`),
       await send('POST', `/${drafted.id}/discard`),
       await send('POST', `/${drafted.id}/submit`),
@@ -439,7 +460,7 @@ describe('changing a CEO report', () => {
 describe('submitting a CEO report', () => {
   it('saves its figures a last time, fixes it, and emails the Chief Executive once', async () => {
     const drafted = await draft();
-    await aSharedMeetingReport(people.officer, '2026-10-05T09:00:00Z', { activities: 3 });
+    await calls(await aClient('Ecobank'), people.officer, '2026-10-05', 3);
 
     const response = await send('POST', `/${drafted.id}/submit`);
     expect(response.status).toBe(200);
@@ -450,6 +471,8 @@ describe('submitting a CEO report', () => {
       may: { change: false },
     });
     expect(submitted.totals.activities).toBe(3);
+    /* The words as its author last saw them: nothing is filled in as it goes. */
+    expect(submitted.sections).toEqual(drafted.sections);
 
     const sent = await emails();
     expect(sent).toHaveLength(1);
@@ -479,9 +502,10 @@ describe('submitting a CEO report', () => {
   it('is the only thing that sends anything', async () => {
     const drafted = await draft();
     await send('PATCH', `/${drafted.id}`, bdManager, { from: '2026-10-02' });
-    await send('PATCH', `/${drafted.id}/sections`, bdManager, { sections: { OTHER: 'x' } });
+    await send('PATCH', `/${drafted.id}/sections`, bdManager, { sections: { CONCLUSION: 'x' } });
     await send('POST', `/${drafted.id}/figures`);
     await send('GET', `/${drafted.id}/pdf`);
+    await send('GET', `/${drafted.id}/docx`);
     await send('POST', `/${drafted.id}/discard`);
     await draft();
 
@@ -576,45 +600,56 @@ describe('who can see a CEO report', () => {
         .toString('latin1'),
     ).toBe('%PDF-');
 
-    expect((await send('GET', `/${drafted.id}/pdf`, ceo)).status).toBe(404);
+    for (const format of ['pdf', 'docx']) {
+      expect((await send('GET', `/${drafted.id}/${format}`, ceo)).status).toBe(404);
+    }
     await send('POST', `/${drafted.id}/submit`);
-    expect((await send('GET', `/${drafted.id}/pdf`, ceo)).status).toBe(200);
-    expect((await send('GET', `/${drafted.id}/pdf`, otherBdManager)).status).toBe(404);
+    for (const format of ['pdf', 'docx']) {
+      expect((await send('GET', `/${drafted.id}/${format}`, ceo)).status).toBe(200);
+      expect((await send('GET', `/${drafted.id}/${format}`, otherBdManager)).status).toBe(404);
+    }
+  });
+
+  /* The user, 8 December 2026: either, whichever is picked. */
+  it('downloads as a Word document too', async () => {
+    const drafted = await draft();
+    await send('PATCH', `/${drafted.id}/sections`, bdManager, {
+      sections: { PRIORITIES: 'Close ADB\nCall GCB' },
+    });
+
+    const docx = await send('GET', `/${drafted.id}/docx`);
+    expect(docx.status).toBe(200);
+    expect(docx.headers.get('content-type')).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    expect(docx.headers.get('content-disposition')).toMatch(
+      /^attachment; filename="report-to-the-ceo-[a-z0-9-]+-2026-10-01-to-2026-10-30\.docx"$/,
+    );
+    expect(paragraphsOf(Buffer.from(await docx.arrayBuffer())).slice(-4)).toEqual([
+      '2. Next Week Priorities',
+      'The team will focus on:',
+      'Close ADB',
+      'Call GCB',
+    ]);
   });
 });
 
-/* #292, done when: the BD manager can produce and submit it from the team's shared reports. */
-describe('from the team’s shared reports to the CEO', () => {
-  /* Through the API end to end, so the meeting report is shared today, the real one: the pin
-     is let go for it, as a file testing the database's own clock does. */
-  beforeEach(() => {
-    pinCurrentDate(null);
-  });
-  afterAll(() => {
-    pinCurrentDate(PINNED_DATE);
-  });
-
-  it('goes from shared meeting reports to a submitted report the CEO reads', async () => {
-    const shared = await app.send('POST', '/api/clients/meeting-reports', associate, {});
-    expect(shared.status).toBe(201);
-    const meeting = (await shared.json()) as { id: string };
-    await app.send('PATCH', `/api/clients/meeting-reports/${meeting.id}/sections`, associate, {
-      sections: { PROGRESS: 'Ecobank qualified.' },
-    });
-    expect(
-      (await app.send('POST', `/api/clients/meeting-reports/${meeting.id}/share`, associate))
-        .status,
-    ).toBe(200);
+/* #292, done when: the BD manager can produce and submit it, from the company's pipeline. */
+describe('from the company’s pipeline to the CEO', () => {
+  it('goes from what the team logged to a submitted report the CEO reads', async () => {
+    const ecobank = await aClient('Ecobank');
+    await calls(ecobank, people.officer, '2026-10-05', 1, 'Ecobank qualified.');
 
     const drafted = await draft();
-    expect(drafted.words.map((one) => one.reportId)).toEqual([meeting.id]);
     await send('PATCH', `/${drafted.id}/sections`, bdManager, {
-      sections: { HIGHLIGHTS: 'Ecobank is moving.' },
+      sections: { EXECUTIVE_SUMMARY: 'Ecobank is moving.' },
     });
     expect((await send('POST', `/${drafted.id}/submit`)).status).toBe(200);
 
     const received = await read(drafted.id, ceo);
-    expect(received.words[0].sections[0].body).toBe('Ecobank qualified.');
-    expect(received.sections[0].body).toBe('Ecobank is moving.');
+    expect(received.sections.map((one) => one.body).slice(0, 2)).toEqual([
+      'Ecobank is moving.',
+      'A call was held on 5 October. Ecobank qualified.',
+    ]);
   });
 });

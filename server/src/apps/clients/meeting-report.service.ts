@@ -6,6 +6,10 @@
  * nothing changed afterwards changes what it says. Its author may update them while it is a draft
  * (the user, 25 November 2026).
  *
+ * Its words start from what was logged (the user, 8 December 2026, report-words.ts). Updating the
+ * figures fills in again whatever its author has not changed; sharing leaves every word as they
+ * last saw it.
+ *
  * An associate drafts their own; a BD manager drafts none (the user, 8 December 2026). Each is read
  * by its author, and once shared by every BD manager, who is emailed; `clientsPolicy` decides.
  */
@@ -13,19 +17,12 @@
 import type { Actor } from '../../core/auth/actor.js';
 import type { ClientsAccess } from './policy.js';
 import type { Guard } from '../../core/auth/policy.js';
-import {
-  type CalendarDate,
-  calendarDateIn,
-  currentDate,
-  displayTimezone,
-} from '../../core/calendar/time.js';
-import { renderPdf, reportPdfName, reportSheet } from './meeting-report.pdf.js';
+import { type CalendarDate, calendarDateIn, currentDate } from '../../core/calendar/time.js';
 import { accessOf } from './access.js';
 import { type ClientsLinks, type Recipient, reportSharedEmail } from './email.js';
 import {
   defaultPeriodOf,
   figuresOf,
-  freshSections,
   type MeetingReportsList,
   type MeetingReportView,
   MeetingReportDraftOpen,
@@ -34,6 +31,8 @@ import {
   type Period,
   readPeriod,
   readSections,
+  type ReportFigures,
+  type ReportSection,
 } from './meeting-report.js';
 import type { ClientsReportContentsRepository } from './meeting-report-contents.db.js';
 import {
@@ -43,6 +42,9 @@ import {
 } from './meeting-report.db.js';
 import { clientsPolicy } from './policy.js';
 import { isAnId } from './product.js';
+import { meetingReportDocument } from './report-document.js';
+import { type ReportFile, type ReportFormat, reportFile } from './report-file.js';
+import { filledAgain, meetingReportSections } from './report-words.js';
 import type { ClientsRoleRepository } from './role.db.js';
 
 export class MeetingReportService {
@@ -67,7 +69,7 @@ export class MeetingReportService {
       | 'writeSections'
     >,
     /** What a report is built from: its author's work in its period. */
-    private readonly contents: Pick<ClientsReportContentsRepository, 'of'>,
+    private readonly contents: Pick<ClientsReportContentsRepository, 'of' | 'stepsNext'>,
     /** Telling BD managers a report is shared: where to link, and nudging the outbox to send. */
     private readonly mail: { links: ClientsLinks; nudge: () => void },
     /** The company's today, which a period ends on at the latest. */
@@ -127,11 +129,11 @@ export class MeetingReportService {
     }
 
     const period = readPeriod(body, await this.offered(authorId), this.today());
-    const figures = figuresOf(await this.contents.of(authorId, period));
+    const { figures, sections } = await this.startedFrom(authorId, period);
 
     let id: string;
     try {
-      id = await this.reports.add(actor, authorId, period, figures, freshSections());
+      id = await this.reports.add(actor, authorId, period, figures, sections);
     } catch (error) {
       /* Another started between the look and the write: that one is the draft. */
       if (error instanceof DraftAlreadyThere) {
@@ -156,17 +158,11 @@ export class MeetingReportService {
   }
 
   /**
-   * One report as a PDF, to whoever may open it, a draft included, which says so (the user, 25
-   * November 2026). The same report its page shows, as saved.
+   * One report as a PDF or a Word document, whichever is asked for (the user, 8 December 2026), to
+   * whoever may open it, a draft included. Its words, as saved.
    */
-  async pdf(actor: Actor, id: string): Promise<{ name: string; bytes: Buffer }> {
-    const report = await this.read(actor, id);
-    const sheet = reportSheet(report, displayTimezone());
-
-    return {
-      name: reportPdfName(report),
-      bytes: await renderPdf(sheet),
-    };
+  async file(actor: Actor, id: string, format: ReportFormat): Promise<ReportFile> {
+    return reportFile(meetingReportDocument(await this.read(actor, id)), format);
   }
 
   /**
@@ -176,8 +172,13 @@ export class MeetingReportService {
   async updateFigures(actor: Actor, id: string): Promise<MeetingReportView> {
     const { access, report } = await this.draftToChange(actor, id);
 
-    const figures = figuresOf(await this.contents.of(report.author.id, report.period));
-    await this.stillADraft(actor, access, id, await this.reports.saveFigures(actor, id, figures));
+    const { figures, sections } = await this.startedFrom(report.author.id, report.period);
+    await this.stillADraft(
+      actor,
+      access,
+      id,
+      await this.reports.saveFigures(actor, id, figures, filledAgain(report.sections, sections)),
+    );
 
     return viewOf(actor, access, await this.found(actor, access, id));
   }
@@ -195,12 +196,18 @@ export class MeetingReportService {
       return viewOf(actor, access, report);
     }
 
-    const figures = figuresOf(await this.contents.of(report.author.id, period));
+    const { figures, sections } = await this.startedFrom(report.author.id, period);
     await this.stillADraft(
       actor,
       access,
       id,
-      await this.reports.changePeriod(actor, id, period, figures),
+      await this.reports.changePeriod(
+        actor,
+        id,
+        period,
+        figures,
+        filledAgain(report.sections, sections),
+      ),
     );
 
     return viewOf(actor, access, await this.found(actor, access, id));
@@ -258,6 +265,19 @@ export class MeetingReportService {
     }
 
     return viewOf(actor, access, await this.found(actor, access, id));
+  }
+
+  /** The figures for a period as its author's work stands now, and the words they start. */
+  private async startedFrom(
+    authorId: string,
+    period: Period,
+  ): Promise<{ figures: ReportFigures; sections: ReportSection[] }> {
+    const [contents, next] = await Promise.all([
+      this.contents.of(authorId, period),
+      this.contents.stepsNext(authorId, period),
+    ]);
+
+    return { figures: figuresOf(contents), sections: meetingReportSections(contents, next) };
   }
 
   /** A report its author may change: theirs, and still a draft. */

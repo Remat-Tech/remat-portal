@@ -1,16 +1,67 @@
 import { useState } from 'react';
-import type { ReportSection } from '../../api';
+import type { ReportFormat, ReportSection } from '../../api';
+import { Icon } from '../../Icon';
 import { Notice } from '../../problem';
-import { Dialog, DialogFoot, Field, useSending } from './ui';
+import { Dialog, DialogFoot, Field, MenuButton, useSending } from './ui';
 
 /**
  * What the meeting report (#291) and CEO report (#292) pages share: the written sections, the
- * dialog that writes them, and a dialog that asks before doing something that cannot be undone.
+ * dialog that writes them, the button that downloads it, and a dialog that asks before doing
+ * something that cannot be undone.
  */
 
+/** The most a section may hold, as the server has it. */
+const MAX_SECTION_LENGTH = 10_000;
+
+/** Downloading a report, as whichever of the two is picked (the user, 8 December 2026). */
+export function DownloadMenu({
+  busy,
+  disabled,
+  onPick,
+}: {
+  /** While the file is being made. */
+  busy: boolean;
+  disabled: boolean;
+  onPick: (format: ReportFormat) => void;
+}) {
+  return (
+    <MenuButton
+      label={busy ? 'Preparing the download' : 'Download'}
+      className="clients-download"
+      disabled={disabled}
+      items={[
+        { what: 'docx', label: 'Word document' },
+        { what: 'pdf', label: 'PDF' },
+      ]}
+      onPick={onPick}
+    >
+      <Icon name="download" />
+      {busy ? 'Preparing…' : 'Download'}
+    </MenuButton>
+  );
+}
+
+/** The sections in runs: those under one shared heading together, and the rest. */
+function inGroups(
+  sections: readonly ReportSection[],
+): { group: string | undefined; sections: ReportSection[] }[] {
+  const groups: { group: string | undefined; sections: ReportSection[] }[] = [];
+
+  for (const section of sections) {
+    const last = groups.at(-1);
+    if (last !== undefined && last.group === section.group) {
+      last.sections.push(section);
+    } else {
+      groups.push({ group: section.group, sections: [section] });
+    }
+  }
+
+  return groups;
+}
+
 /**
- * What the author wrote: placeholder headings until the team confirms what a report holds. None is
- * needed to send it on.
+ * What the report says in words, which is what its download holds. A client's paragraph starts from
+ * what was logged, for its author to reword (the user, 8 December 2026). None is needed to send it.
  */
 export function WrittenSections({
   title = 'Written sections',
@@ -25,26 +76,28 @@ export function WrittenSections({
   return (
     <section className="clients-panel clients-report-section clients-report-written">
       <header className="clients-panel-head">
-        <div>
-          <h3>{title}</h3>
-          <p className="muted">Placeholders until the team confirms what a report holds.</p>
-        </div>
+        <h3>{title}</h3>
         {onWrite === undefined ? null : (
           <button type="button" onClick={onWrite}>
             Write sections
           </button>
         )}
       </header>
-      <dl className="clients-report-written-list">
-        {sections.map((section) => (
-          <div key={section.key}>
-            <dt>{section.heading}</dt>
-            <dd className={section.body === null ? 'muted' : undefined}>
-              {section.body ?? 'Nothing written'}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {inGroups(sections).map((run) => (
+        <div key={run.sections[0]?.key} className="clients-report-written-group">
+          {run.group === undefined ? null : <h4>{run.group}</h4>}
+          <dl className="clients-report-written-list">
+            {run.sections.map((section) => (
+              <div key={section.key}>
+                <dt>{section.heading}</dt>
+                <dd className={section.body === null ? 'muted' : undefined}>
+                  {section.body ?? 'Nothing written'}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
     </section>
   );
 }
@@ -57,7 +110,7 @@ export function SectionsDialog({
   onSignedOut,
 }: {
   sections: readonly ReportSection[];
-  /** Sends the words, by section key; closes the dialog when it is done. */
+  /** Sends the sections changed, by key; closes the dialog when it is done. */
   save: (words: Record<string, string>) => Promise<unknown>;
   onClose: () => void;
   onSignedOut: () => void;
@@ -69,35 +122,52 @@ export function SectionsDialog({
   const fields = sections.map((section) => `sections.${section.key}`);
   const other = sending.other(fields);
 
+  const changed = () =>
+    Object.fromEntries(
+      sections
+        .filter((section) => words[section.key] !== (section.body ?? ''))
+        .map((section) => [section.key, words[section.key] ?? '']),
+    );
+
   return (
     <Dialog title="Write sections" intro="Each may be left empty." wide onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          sending.send(() => save(words));
+          sending.send(() => save(changed()));
         }}
       >
-        {sections.map((section) => (
-          <Field
-            key={section.key}
-            label={section.heading}
-            error={sending.errorFor(`sections.${section.key}`)}
-          >
-            {({ id: fieldId, describedBy }) => (
-              <textarea
-                id={fieldId}
-                rows={4}
-                maxLength={4000}
-                value={words[section.key] ?? ''}
-                aria-describedby={describedBy}
-                disabled={sending.busy}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setWords((was) => ({ ...was, [section.key]: value }));
-                }}
-              />
-            )}
-          </Field>
+        {inGroups(sections).map((run) => (
+          <div key={run.sections[0]?.key} className="clients-report-fields">
+            {run.group === undefined ? null : <h4>{run.group}</h4>}
+            {run.sections.map((section) => (
+              <Field
+                key={section.key}
+                label={section.heading}
+                hint={
+                  section.list === true
+                    ? 'Write one on each line. Each becomes a bullet point.'
+                    : undefined
+                }
+                error={sending.errorFor(`sections.${section.key}`)}
+              >
+                {({ id: fieldId, describedBy }) => (
+                  <textarea
+                    id={fieldId}
+                    rows={4}
+                    maxLength={MAX_SECTION_LENGTH}
+                    value={words[section.key] ?? ''}
+                    aria-describedby={describedBy}
+                    disabled={sending.busy}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setWords((was) => ({ ...was, [section.key]: value }));
+                    }}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
         ))}
 
         {other === undefined ? null : <Notice problem={other} />}

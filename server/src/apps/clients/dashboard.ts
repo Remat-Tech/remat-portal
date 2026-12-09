@@ -11,15 +11,15 @@ import { type CalendarDate, calendarDaysBetween } from '../../core/calendar/time
 import type { Money } from './opportunity.js';
 import { type PipelineDeal, type PipelineTotals, totalsOf } from './pipeline.js';
 import { POC_HEALTHS, type PocHealth, type PocView } from './poc.js';
-import { type Stage, STAGES } from './stage.js';
+import { isClosed, type Stage, STAGES } from './stage.js';
 import type { Standing } from './standing.js';
 import type { Person } from './client.js';
 
 /** Longer than this since anybody spoke to a client, and it has gone quiet (CLI 102). */
 export const QUIET_AFTER_DAYS = 30;
 
-/** An open deal is at any stage but Live, which is won and so never open. */
-export const OPEN_STAGES: readonly Stage[] = STAGES.filter((stage) => stage !== 'LIVE');
+/** The stages an open deal is at: those before Close, which wins it. */
+export const OPEN_STAGES: readonly Stage[] = STAGES.filter((stage) => !isClosed(stage));
 
 /**
  * One stage's deals (CLI 102): how many, and their recorded value per currency (the user, 24

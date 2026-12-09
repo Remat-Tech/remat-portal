@@ -264,6 +264,65 @@ describe('my pipeline', () => {
   });
 });
 
+/** Wins a deal, as closing one with no POC does, and takes it on to `stage`. */
+async function win(deal: string, as: Asker, stage = 'CLOSE'): Promise<void> {
+  const answered = await app.send('PATCH', `/api/clients/opportunities/${deal}`, as, {
+    hasPoc: false,
+  });
+  expect(answered.status).toBe(200);
+
+  for (const toStage of new Set(['CLOSE', stage])) {
+    const moved = await app.send('POST', `/api/clients/opportunities/${deal}/stage`, as, {
+      toStage,
+    });
+    expect(moved.status).toBe(200);
+  }
+}
+
+async function wonOf(as: Asker): Promise<PipelineJson['deals']> {
+  const response = await app.send('GET', '/api/clients/pipeline/won', as);
+  expect(response.status).toBe(200);
+
+  return ((await response.json()) as PipelineJson).deals;
+}
+
+/* The user, 8 December 2026: won deals, still to be implemented and followed up. */
+describe('won deals', () => {
+  it("are an associate's own, and everybody's for a BD manager", async () => {
+    const mine = await aDeal(ecobank, associate);
+    const theirs = await aDeal(adb, bdManager, 'OnboardStudio');
+    await aDeal(adb, associate, 'CreditStudio');
+    await win(mine, associate, 'IMPLEMENTATION');
+    await win(theirs, bdManager);
+
+    expect((await wonOf(associate)).map((entry) => entry.deal)).toMatchObject([
+      { id: mine, stage: 'IMPLEMENTATION', outcome: 'WON' },
+    ]);
+    expect((await wonOf(bdManager)).map((entry) => entry.deal.id).sort()).toEqual(
+      [mine, theirs].sort(),
+    );
+  });
+
+  it('leave the pipelines, and come soonest next step first', async () => {
+    const planned = await aDeal(ecobank, associate);
+    const late = await aDeal(ecobank, associate, 'OnboardStudio');
+    const none = await aDeal(adb, associate);
+    for (const deal of [planned, late, none]) await win(deal, associate);
+    await aStep(ecobank, planned, NEXT_WEEK, people.officer);
+    await aStep(ecobank, late, YESTERDAY, people.officer);
+
+    const won = await wonOf(associate);
+    expect(won.map((entry) => entry.deal.id)).toEqual([late, planned, none]);
+    expect(won.map((entry) => entry.overdue)).toEqual([true, false, false]);
+    expect(await pipelineOf(associate)).toEqual([]);
+    expect(await companyPipelineOf(bdManager)).toEqual([]);
+  });
+
+  it('are refused silently to somebody with no role', async () => {
+    expect((await app.send('GET', '/api/clients/pipeline/won', nobody)).status).toBe(404);
+  });
+});
+
 interface Money {
   amountMinor: number;
   currency: string;

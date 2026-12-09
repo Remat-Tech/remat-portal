@@ -1,8 +1,8 @@
 /**
  * Running a POC. #285, Clients SRS CLI 27 to CLI 34, CLI 100, CLI 101, TDD 3's PocService.
  *
- * A POC is started by its deal's contract being signed, through the stage service (#285, the
- * user, 19 November 2026). Here: the POC list and page, recording a review meeting, and moving
+ * A POC is started by its deal being moved to POC, through the stage service (#285, the user, 8
+ * December 2026). Here: the POC list and page, recording a review meeting, and moving
  * the CS lead; its health and usage (#286); and its one extension, and its end, converted or
  * exited (#287). A POC never ends itself when its date passes (CLI 50): only these end it.
  *
@@ -253,9 +253,8 @@ export class PocService {
   }
 
   /**
-   * Ends it converted, `{ value? }` (CLI 48, CLI 49, #287): its deal goes to Live and is won, its
-   * product on what the client uses, and its value revised where a new one is given, the old one
-   * kept in its history. Its CS lead's or a BD manager's. Its open review meetings close.
+   * Ends it converted, `{ value? }` (CLI 48, CLI 49, #287): its deal goes to Close and is won,
+   * and its value revised where a new one is given, the old one kept in its history. Its CS lead's or a BD manager's. Its open review meetings close.
    */
   async convert(actor: Actor, id: string, body: unknown): Promise<PocPage> {
     const poc = await this.updatable(actor, id);

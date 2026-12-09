@@ -175,8 +175,8 @@ describe('the dashboard', () => {
       'DISCOVERY',
       'QUALIFICATION',
       'PROPOSAL',
+      'DEMO',
       'NEGOTIATION',
-      'CONTRACT_SIGNED',
       'POC',
     ]);
     expect(stages[0]).toEqual({

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ClientsViews, clientsViews, isNotSignedIn } from '../../api';
 import { Icon } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
@@ -17,6 +17,7 @@ import { ReportsView } from './ReportsView';
 import { RolesView } from './RolesView';
 import { SetupView } from './SetupView';
 import { useAddress } from './ui';
+import { WonView } from './WonView';
 
 /**
  * Clients, the business development pipeline. #274, #293.
@@ -27,8 +28,9 @@ import { useAddress } from './ui';
  * The views so far: My pipeline at `#/clients`, which Clients opens on for an associate (CLI 97); a
  * BD manager has no My pipeline and opens on the company's (the user, 8 December 2026). Each client
  * opens at `#/clients/client/{id}` (#276); the company pipeline, every open deal, at
- * `#/clients/company`, and the dashboard at `#/clients/dashboard` (#289); setup, a BD manager's, at `#/clients/setup`; roles, a System
- * Administrator's, at `#/clients/roles`; past proposals, anybody's with a role, at
+ * `#/clients/company`, and the dashboard at `#/clients/dashboard` (#289); won deals at
+ * `#/clients/won`, inside whichever pipeline they open on and not a tab of their own (the user, 8
+ * December 2026); setup, a BD manager's, at `#/clients/setup`; roles, a System Administrator's, at `#/clients/roles`; past proposals, anybody's with a role, at
  * `#/clients/proposals` (#281); and the POCs running at `#/clients/pocs`, one at
  * `#/clients/poc/{id}` (#285); and reports at `#/clients/reports`, a meeting report at
  * `#/clients/report/{id}` (#291). Which tabs are drawn is the server's answer, from
@@ -84,6 +86,7 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
     (view.name === 'pocs' && views?.pocs === true) ||
     (view.name === 'log' && reads) ||
     (view.name === 'company' && reads) ||
+    (view.name === 'won' && reads) ||
     (view.name === 'dashboard' && reads) ||
     (view.name === 'reports' && reads) ||
     (view.name === 'report' && reads) ||
@@ -100,6 +103,10 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
           ? 'company'
           : 'pipeline';
 
+  /* The pipeline they open on holds their won deals too, beside the open ones. */
+  const showsWon =
+    reads && (showing === 'won' || showing === (opensOnCompany ? 'company' : 'pipeline'));
+
   /* One client's page, a POC's and the logging page have their own way back, and need the room. */
   const onItsOwn =
     showing === 'client' ||
@@ -107,6 +114,17 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
     showing === 'log' ||
     showing === 'report' ||
     showing === 'ceo-report';
+
+  /* The tabs scroll sideways on a phone, so the one shown is brought into view, as Rota's are. Once
+     the fonts are in, which change how wide the tabs are. */
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    void document.fonts.ready.then(() => {
+      tabs.current
+        ?.querySelector('[aria-current="page"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }, [showing, views]);
 
   return (
     <div className="portal">
@@ -154,7 +172,7 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
           views?.pastProposals === true ||
           views?.pocs === true ||
           views?.readCeoReports === true) ? (
-          <nav className="directory-views" aria-label="Clients views">
+          <nav ref={tabs} className="directory-views clients-views" aria-label="Clients views">
             {views.readCeoReports ? (
               <a
                 href="#/clients/ceo-reports"
@@ -164,12 +182,22 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
               </a>
             ) : null}
             {views.myPipeline ? (
-              <a href="#/clients" aria-current={showing === 'pipeline' ? 'page' : undefined}>
+              <a
+                href="#/clients"
+                aria-current={showing === 'pipeline' || showing === 'won' ? 'page' : undefined}
+              >
                 My pipeline
               </a>
             ) : null}
             {reads ? (
-              <a href="#/clients/company" aria-current={showing === 'company' ? 'page' : undefined}>
+              <a
+                href="#/clients/company"
+                aria-current={
+                  showing === 'company' || (showing === 'won' && opensOnCompany)
+                    ? 'page'
+                    : undefined
+                }
+              >
                 Company pipeline
               </a>
             ) : null}
@@ -216,6 +244,17 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
           <Notice problem={problem} retrying={loading} onRetry={load} />
         )}
 
+        {showsWon ? (
+          <nav className="clients-open-won" aria-label={`${home.label}: open or won deals`}>
+            <a href={home.href} aria-current={showing === 'won' ? undefined : 'page'}>
+              Open
+            </a>
+            <a href="#/clients/won" aria-current={showing === 'won' ? 'page' : undefined}>
+              Won
+            </a>
+          </nav>
+        ) : null}
+
         {/* Blank while the server is still answering, so the pipeline does not flash in front
             of the view the address asked for. */}
         {views === undefined ? null : showing === 'setup' ? (
@@ -226,6 +265,8 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
           <ProposalsView onSignedOut={onSignedOut} />
         ) : showing === 'company' ? (
           <CompanyPipeline onSignedOut={onSignedOut} />
+        ) : showing === 'won' ? (
+          <WonView everybodys={opensOnCompany} onSignedOut={onSignedOut} />
         ) : showing === 'dashboard' ? (
           <Dashboard onSignedOut={onSignedOut} />
         ) : showing === 'pocs' ? (
@@ -271,6 +312,7 @@ export function ClientsPage({ onSignedOut }: { onSignedOut: () => void }) {
 type ClientsView =
   | 'pipeline'
   | 'company'
+  | 'won'
   | 'dashboard'
   | 'client'
   | 'log'
@@ -329,6 +371,9 @@ function viewOf(path: string): { name: ClientsView; id?: string; dealId?: string
   }
   if (path === 'clients/company') {
     return { name: 'company' };
+  }
+  if (path === 'clients/won') {
+    return { name: 'won' };
   }
   if (path === 'clients/dashboard') {
     return { name: 'dashboard' };

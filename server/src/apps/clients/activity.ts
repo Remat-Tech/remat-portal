@@ -12,7 +12,7 @@ import type { CalendarDate } from '../../core/calendar/time.js';
 import type { Person } from './client.js';
 import type { ActivityKind, LoggedActivity } from './logged-activity.js';
 import type { Money, Outcome, ValueSource } from './opportunity.js';
-import type { Stage } from './stage.js';
+import type { PastStage } from './stage.js';
 
 /** The deal an entry is about, as the page names it. */
 export interface ActivityDeal {
@@ -25,8 +25,8 @@ export interface StageActivity {
   kind: 'STAGE';
   deal: ActivityDeal;
   /** Null where this is the deal being opened. */
-  fromStage: Stage | null;
-  toStage: Stage;
+  fromStage: PastStage | null;
+  toStage: PastStage;
   toOutcome: Outcome;
   note: string | null;
   by: Person;

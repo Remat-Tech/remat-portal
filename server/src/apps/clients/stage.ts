@@ -1,40 +1,53 @@
 /**
- * The seven stage ladder a deal climbs, from Discovery to Live. #278, Clients SRS CLI 18 to CLI
- * 26, TDD 5.
+ * The ladder a deal climbs, from Discovery to Follow up. #278, Clients SRS CLI 18 to CLI 26, TDD 5,
+ * with the stages as the BD team works them (the user, 8 December 2026).
  *
  * Stage and outcome are separate (TDD 1, principle 2): the stage says how far a deal came, the
- * outcome whether it is still open. A deal is won at Live and nowhere else (CLI 25), because a
- * signed contract whose free POC then fails never earns anything.
+ * outcome whether it is still open. A deal is won at Close, when its contract is signed. A POC comes
+ * before that, so nothing is left to fail after it. A won deal goes on to Implementation and Follow
+ * up, which are moves like any other.
  *
  * {@link refusalOfMove} is every rule about moving a deal by hand, pure, so the service asks it
  * before writing and the screen can be tested against it. The database holds the same rules
- * whoever writes (migration `clients-deal-stages`); this is where they are said in a sentence.
+ * whoever writes (migration `clients-new-deal-stages`); this is where they are said in a sentence.
  */
 
 import type { Person } from './client.js';
 import type { Outcome } from './opportunity.js';
 
-/** In order (CLI 18). Fixed, and not maintained as data. */
+/** In order. Fixed, and not maintained as data (the user, 8 December 2026). */
 export const STAGES = [
   'DISCOVERY',
   'QUALIFICATION',
   'PROPOSAL',
+  'DEMO',
   'NEGOTIATION',
-  'CONTRACT_SIGNED',
   'POC',
-  'LIVE',
+  'CLOSE',
+  'IMPLEMENTATION',
+  'FOLLOW_UP',
 ] as const;
 
 export type Stage = (typeof STAGES)[number];
 
+/**
+ * A stage as the history or a submitted report may name it: one of today's, or one of the two there
+ * were until 8 December 2026. No deal stands at either of those.
+ */
+export type PastStage = Stage | 'CONTRACT_SIGNED' | 'LIVE';
+
 /** How each stage is named in a sentence. */
-export const STAGE_NAME: Record<Stage, string> = {
+export const STAGE_NAME: Record<PastStage, string> = {
   DISCOVERY: 'Discovery',
   QUALIFICATION: 'Qualification',
   PROPOSAL: 'Proposal',
+  DEMO: 'Demo',
   NEGOTIATION: 'Negotiation',
-  CONTRACT_SIGNED: 'Contract signed',
   POC: 'POC',
+  CLOSE: 'Close',
+  IMPLEMENTATION: 'Implementation',
+  FOLLOW_UP: 'Follow up',
+  CONTRACT_SIGNED: 'Contract signed',
   LIVE: 'Live',
 };
 
@@ -49,9 +62,14 @@ export function rankOf(stage: Stage): number {
   return STAGES.indexOf(stage);
 }
 
-/** Whether a deal at this stage has signed its contract, after which it never moves back. */
-export function isSigned(stage: Stage): boolean {
-  return rankOf(stage) >= rankOf('CONTRACT_SIGNED');
+/** Whether a deal at this stage has closed: its contract is signed, and it is won. */
+export function isClosed(stage: Stage): boolean {
+  return rankOf(stage) >= rankOf('CLOSE');
+}
+
+/** Whether there is a POC is settled once one has started, or the deal has closed (CLI 19). */
+export function isPocSettled(stage: Stage): boolean {
+  return rankOf(stage) >= rankOf('POC');
 }
 
 /** A move asked for: where to, and why, which a move back must say (CLI 21). */
@@ -73,8 +91,8 @@ export interface DealOnTheLadder {
    */
   openCriteria: readonly string[];
   /**
-   * The pre-POC gates it still has to tick before it may be signed with a POC, which starts the
-   * POC (CLI 23, #284, #285). Asked only of a deal with a POC.
+   * The pre-POC gates it still has to tick before it may go to POC, which starts the POC (CLI 23,
+   * #284). Asked only of a deal with a POC.
    */
   openGates: readonly string[];
 }
@@ -82,9 +100,9 @@ export interface DealOnTheLadder {
 /** One step a deal took, or its opening. Never changed once written (CLI 26). */
 export interface StageChange {
   /** Null where this is the deal being opened. */
-  fromStage: Stage | null;
-  toStage: Stage;
-  /** Its outcome after: won where it reached Live. */
+  fromStage: PastStage | null;
+  toStage: PastStage;
+  /** Its outcome after: won from Close onward. */
   toOutcome: Outcome;
   note: string | null;
   changedBy: Person;
@@ -113,26 +131,25 @@ export function readStageMove(body: unknown): StageMove {
 }
 
 /**
- * Why a deal may not be moved to a stage by hand, or null where it may. In TDD 5's order:
+ * Why a deal may not be moved to a stage by hand, or null where it may. Only an open or a won deal
+ * moves, which the caller asks first. Then:
  *
- * 1. Only an open deal moves (the caller says so first, with {@link OpportunityEnded}).
- * 2. Not to where it already is.
- * 3. Never back from Contract signed onward (CLI 21, NO_BACKWARD); back before it only with a
- *    note (NOTE_REQUIRED).
- * 4. Into Contract signed or beyond only once the POC question is answered (CLI 19,
- *    HAS_POC_REQUIRED).
- * 5. Never into POC by hand (POC_STARTS_IT): starting the POC moves it (CLI 31).
- * 6. Never out of POC, or to Live with a POC, by hand (CLI 24, POC_DECIDES): the POC's outcome
- *    decides.
- * 7. To Live only from Contract signed (CLI 24).
+ * 1. Not to where it already is.
+ * 2. Never out of POC by hand (CLI 24, POC_DECIDES): the POC's outcome decides.
+ * 3. Never back once closed (CLI 21, NO_BACKWARD); back before that only with a note
+ *    (NOTE_REQUIRED).
+ * 4. To Implementation or Follow up only once closed. Past Close nothing more is asked: its
+ *    checklist is kept as it was when it closed.
+ * 5. To POC or Close only once the POC question is answered (CLI 19, HAS_POC_REQUIRED).
+ * 6. To POC only where there is one, which starts it.
+ * 7. To Close with a POC only by its POC converting (CLI 24, POC_DECIDES).
  * 8. Into Negotiation or beyond only with every qualification criterion ticked (CLI 22, GATE_OPEN,
  *    #284), the refusal naming those still open (CLI 44). A criterion for POC deals only is not
  *    asked of a deal that will have none. Every forward move past it asks again, so one unticked
  *    after the gate holds the next move (the user, 24 November 2026); a POC converting is not a
  *    move by hand, and is not held.
- *
- * 9. Into Contract signed with a POC only with every pre-POC gate ticked (CLI 23, GATE_OPEN,
- *    #284), since signing starts the POC (#285). Where both are open, one refusal names both.
+ * 9. Into POC only with every pre-POC gate ticked (CLI 23, GATE_OPEN, #284). Where both are open,
+ *    one refusal names both.
  */
 export function refusalOfMove(deal: DealOnTheLadder, move: StageMove): Error | null {
   const { stage: from } = deal;
@@ -148,26 +165,33 @@ export function refusalOfMove(deal: DealOnTheLadder, move: StageMove): Error | n
   }
 
   if (rankOf(to) < rankOf(from)) {
-    if (isSigned(from)) return new ContractSignedIsFinal(product);
+    if (isClosed(from)) return new ClosedIsFinal(product);
     if (move.note === null) return new MovingBackNeedsANote(to);
     return null;
   }
 
-  if (isSigned(to) && deal.hasPoc === null) {
+  if (isClosed(from)) {
+    return null;
+  }
+
+  if (rankOf(to) > rankOf('CLOSE')) {
+    return new ClosesFirst(product, to);
+  }
+
+  if (isPocSettled(to) && deal.hasPoc === null) {
     return new PocDecisionRequired(to);
   }
 
-  if (to === 'POC') {
-    return new PocStartsIt(product);
+  if (to === 'POC' && deal.hasPoc === false) {
+    return new HasNoPoc(product);
   }
 
-  if (to === 'LIVE') {
-    if (deal.hasPoc === true) return new PocDecides(product);
-    if (from !== 'CONTRACT_SIGNED') return new LiveAfterSigning(product);
+  if (to === 'CLOSE' && deal.hasPoc === true) {
+    return new PocDecides(product);
   }
 
   const criteria = rankOf(to) >= rankOf('NEGOTIATION') ? deal.openCriteria : [];
-  const gates = to === 'CONTRACT_SIGNED' && deal.hasPoc === true ? deal.openGates : [];
+  const gates = to === 'POC' ? deal.openGates : [];
   if (criteria.length > 0 || gates.length > 0) {
     return new GateOpen(product, from, to, { criteria, gates });
   }
@@ -212,9 +236,9 @@ export function refusalOfLoss(deal: DealOnTheLadder): Error | null {
   return deal.stage === 'POC' ? new PocEndsIt(deal.product.name) : null;
 }
 
-/** The outcome a deal has after moving to a stage: won at Live, open anywhere else (CLI 25). */
+/** The outcome a deal has after moving to a stage: won from Close onward, open before it. */
 export function outcomeAt(stage: Stage): Outcome {
-  return stage === 'LIVE' ? 'WON' : 'OPEN';
+  return isClosed(stage) ? 'WON' : 'OPEN';
 }
 
 /* ------------------------------------------------------------------------------ refusals */
@@ -241,15 +265,12 @@ export class AlreadyAtStage extends Error {
 }
 
 /** TDD's NO_BACKWARD (CLI 21). */
-export class ContractSignedIsFinal extends Error {
+export class ClosedIsFinal extends Error {
   readonly field = 'toStage';
 
   constructor(productName: string) {
-    super(
-      `The ${productName} contract is signed, so the deal does not move back. If it will not ` +
-        'go ahead, end it instead.',
-    );
-    this.name = 'ContractSignedIsFinal';
+    super(`The ${productName} deal has closed, so it does not move back.`);
+    this.name = 'ClosedIsFinal';
   }
 }
 
@@ -278,24 +299,21 @@ export class PocDecisionFixed extends Error {
   readonly field = 'hasPoc';
 
   constructor(productName: string) {
-    super(`The ${productName} contract is signed, so whether there is a POC is settled.`);
+    super(`The ${productName} deal is in its POC or closed, so whether there is a POC is settled.`);
     this.name = 'PocDecisionFixed';
   }
 }
 
-/**
- * TDD's POC_STARTS_IT (CLI 31). Signing the contract starts the POC and puts the deal in it
- * (#285), so moving to Contract signed is the way in.
- */
-export class PocStartsIt extends Error {
+/** Only a deal that will have a POC goes to POC. Saying there will be one is the fix. */
+export class HasNoPoc extends Error {
   readonly field = 'toStage';
 
   constructor(productName: string) {
     super(
-      `The ${productName} deal goes into its POC when its contract is signed. Move it to ` +
-        'Contract signed instead.',
+      `The ${productName} deal has no POC. Say there will be one to move it there, or move it to ` +
+        'Close.',
     );
-    this.name = 'PocStartsIt';
+    this.name = 'HasNoPoc';
   }
 }
 
@@ -305,7 +323,7 @@ export class PocDecides extends Error {
 
   constructor(productName: string) {
     super(
-      `The ${productName} deal has a POC, so it goes live only by its POC converting. It is not ` +
+      `The ${productName} deal has a POC, so it closes only by its POC converting. It is not ` +
         'moved there by hand.',
     );
     this.name = 'PocDecides';
@@ -323,23 +341,22 @@ export class PocEndsIt extends Error {
   }
 }
 
-/** CLI 24. Live comes after the contract is signed. */
-export class LiveAfterSigning extends Error {
+/** Implementation and Follow up come after Close, which is where a deal is won. */
+export class ClosesFirst extends Error {
   readonly field = 'toStage';
 
-  constructor(productName: string) {
+  constructor(productName: string, to: Stage) {
     super(
-      `The ${productName} deal goes live once its contract is signed. Move it to Contract ` +
-        'signed first.',
+      `The ${productName} deal goes to ${STAGE_NAME[to]} once it has closed. Move it to Close ` +
+        'first.',
     );
-    this.name = 'LiveAfterSigning';
+    this.name = 'ClosesFirst';
   }
 }
 
 /**
  * TDD's GATE_OPEN (CLI 22, CLI 23, CLI 44, #284): the qualification criteria a deal has to tick
- * before Negotiation, and the pre-POC gates before a deal with a POC is signed, which starts its
- * POC (#285). One refusal names every one still open in both (the user, 24 November 2026). A deal
+ * before Negotiation, and the pre-POC gates before it goes to POC. One refusal names every one still open in both (the user, 24 November 2026). A deal
  * at Discovery has no checklist to tick yet, being given it as it leaves, so it is told to move to
  * Qualification first.
  */
@@ -363,8 +380,7 @@ export class GateOpen extends Error {
           `${criteria.join('; ')}. Gates still to tick: ${gates.join('; ')}.`
         : criteria.length > 0
           ? `its qualification criteria are ticked. Still to tick: ${criteria.join('; ')}.`
-          : `its pre-POC gates are ticked, since signing starts its POC. Still to tick: ` +
-            `${gates.join('; ')}.`;
+          : `its pre-POC gates are ticked. Still to tick: ${gates.join('; ')}.`;
 
     super(
       `The ${productName} deal goes to ${STAGE_NAME[to]} once ${what}` +

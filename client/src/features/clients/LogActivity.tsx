@@ -13,7 +13,6 @@ import {
   correctActivity,
   type Currency,
   DOCUMENT_ACCEPT,
-  documentDownloadPath,
   isNotSignedIn,
   logActivity,
   type NextStepDetails,
@@ -24,6 +23,7 @@ import { day, money } from '../../format';
 import { Icon, type IconName } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { amountAsTyped, OUTCOME } from './Deals';
+import { DocumentLink } from './AttachFile';
 import { Dialog, DialogFoot, Field, InfoTip, useSending } from './ui';
 
 /**
@@ -1315,9 +1315,7 @@ function PastForTheSame({
             {one.files
               .filter((file) => file.downloadable)
               .map((file) => (
-                <a key={file.id} href={documentDownloadPath(file.id)}>
-                  {file.filename}
-                </a>
+                <DocumentLink key={file.id} file={file} />
               ))}
           </li>
         ))}

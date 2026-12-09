@@ -7,6 +7,7 @@ import { seed } from '../../seeds/seed.mjs';
 import { type Database, databaseFor } from '../../src/core/db/index.js';
 import { ClientsRoleRepository } from '../../src/apps/clients/role.db.js';
 import { type Asker, type ClientsApp, startClientsApp } from '../support/clients-app.js';
+import { paragraphsOf } from '../support/docx.js';
 import { recordingDenials } from '../support/recording-denials.js';
 
 /**
@@ -381,10 +382,6 @@ describe('what a report holds', () => {
   /** A deal into a POC of its own, started on a day, On Track from 09:00 that day. */
   async function aPoc(deal: string, startedOn: string): Promise<string> {
     await admin.query('BEGIN');
-    await admin.query(
-      `UPDATE clients_opportunity SET has_poc = true, stage = 'CONTRACT_SIGNED' WHERE id = $1`,
-      [deal],
-    );
     const { rows } = await admin.query<{ id: string }>(
       `INSERT INTO clients_poc
               (client_id, line_id, client_type_id, cs_lead_id, started_on, decision_on, created_by)
@@ -397,10 +394,10 @@ describe('what a report holds', () => {
       [deal, startedOn],
     );
     await aHealth(rows[0].id, 'ON_TRACK', `${startedOn}T09:00:00Z`);
-    await admin.query(`UPDATE clients_opportunity SET stage = 'POC', poc_id = $2 WHERE id = $1`, [
-      deal,
-      rows[0].id,
-    ]);
+    await admin.query(
+      `UPDATE clients_opportunity SET has_poc = true, stage = 'POC', poc_id = $2 WHERE id = $1`,
+      [deal, rows[0].id],
+    );
     await admin.query('COMMIT');
 
     return rows[0].id;
@@ -1220,29 +1217,105 @@ describe('the written sections', () => {
     return app.send('PATCH', `/api/clients/meeting-reports/${id}/sections`, as, { sections });
   }
 
-  it('start as the four placeholders, each empty', async () => {
-    expect((await draft()).sections).toEqual([
-      { key: 'PROGRESS', heading: 'Progress and wins', body: null },
-      { key: 'BLOCKERS', heading: 'Blockers and where I need help', body: null },
-      { key: 'NEXT_PERIOD', heading: 'Plan for the next period', body: null },
-      { key: 'OTHER', heading: 'Anything else', body: null },
+  /** The associate's client, with a call to them on a day, and a step to come. */
+  async function aCall(name: string, on: string): Promise<string> {
+    const { rows } = await admin.query<{ id: string }>(
+      `INSERT INTO clients_client (name, type_id, owner_id)
+       SELECT $1, id, $2::bigint FROM clients_client_type WHERE name = 'Bank'
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [name, people.officer],
+    );
+    await calledAgain(rows[0].id, on);
+
+    return rows[0].id;
+  }
+
+  async function calledAgain(client: string, on: string) {
+    await admin.query(
+      `INSERT INTO clients_activity (client_id, kind, happened_on, logged_by, outcome)
+       VALUES ($1, 'CALL', $2, $3, 'They want a demo')`,
+      [client, on, people.officer],
+    );
+  }
+
+  const headings = (written: Written) =>
+    written.sections.map((section) => [section.key, section.heading, section.body]);
+
+  /* As the team's own weekly report has them: the user, 8 December 2026. */
+  it('start under the weekly report’s headings, each client’s filled in from what was logged', async () => {
+    const ecobank = await aCall('Ecobank', '2026-10-05');
+    await admin.query(
+      `INSERT INTO clients_next_step (client_id, description, due_on, owner_id, source, created_by,
+                                      created_at)
+       VALUES ($1, 'Send the pricing', '2026-11-03', $2, 'MANUAL', $2, '2026-10-05T09:00:00Z')`,
+      [ecobank, people.officer],
+    );
+
+    expect(headings(await draft())).toEqual([
+      ['OVERVIEW', 'Overview', null],
+      [
+        `CLIENT_${ecobank}`,
+        'Ecobank',
+        'A call was held on 5 October. They want a demo. ' +
+          'The next step is to send the pricing by 3 November.',
+      ],
+      ['ACHIEVEMENTS', 'Key Achievements', null],
+      ['SUMMARY', 'Overall Summary', null],
     ]);
+  });
+
+  it('are filled in again with the figures, but for what its author reworded', async () => {
+    const ecobank = await aCall('Ecobank', '2026-10-05');
+    const adb = await aCall('ADB', '2026-10-06');
+    const drafted = await draft();
+    await write(drafted.id, { [`CLIENT_${ecobank}`]: 'Ecobank are keen.', OVERVIEW: 'Busy.' });
+
+    await calledAgain(ecobank, '2026-10-07');
+    await calledAgain(adb, '2026-10-08');
+    const body = (written: Written, client: string) =>
+      written.sections.find((section) => section.key === `CLIENT_${client}`)?.body;
+
+    const updated = (await (
+      await app.send('POST', `/api/clients/meeting-reports/${drafted.id}/figures`, associate)
+    ).json()) as Written;
+    expect(updated.sections[0].body).toBe('Busy.');
+    expect(body(updated, ecobank)).toBe('Ecobank are keen.');
+    expect(body(updated, adb)).toBe(
+      'A call was held on 6 October. They want a demo. ' +
+        'A follow-up call was held on 8 October. They want a demo.',
+    );
+
+    /* And with a new period. */
+    const shorter = (await (
+      await app.send('PATCH', `/api/clients/meeting-reports/${drafted.id}`, associate, {
+        from: '2026-10-08',
+      })
+    ).json()) as Written;
+    expect(body(shorter, ecobank)).toBe('Ecobank are keen.');
+    expect(body(shorter, adb)).toBe('A call was held on 8 October. They want a demo.');
+
+    /* Sharing saves the figures, and leaves the words as its author last saw them. */
+    await calledAgain(adb, '2026-10-09');
+    const shared = (await (
+      await app.send('POST', `/api/clients/meeting-reports/${drafted.id}/share`, associate)
+    ).json()) as Written;
+    expect(shared.status).toBe('SHARED');
+    expect(shared.sections).toEqual(shorter.sections);
   });
 
   it('are written by its author, those left out kept', async () => {
     const drafted = await draft();
 
     expect(
-      (await write(drafted.id, { PROGRESS: 'Signed ADB.', OTHER: 'Leave next week.' })).status,
+      (await write(drafted.id, { OVERVIEW: 'Signed ADB.', SUMMARY: 'Leave next week.' })).status,
     ).toBe(200);
-    const response = await write(drafted.id, { OTHER: null, BLOCKERS: 'Waiting on legal.' });
+    const response = await write(drafted.id, { SUMMARY: null, ACHIEVEMENTS: 'Waiting on legal.' });
     expect(response.status).toBe(200);
 
     const written = (await response.json()) as Written;
     expect(written.sections.map((section) => section.body)).toEqual([
       'Signed ADB.',
       'Waiting on legal.',
-      null,
       null,
     ]);
 
@@ -1282,14 +1355,14 @@ describe('the written sections', () => {
   /* The user, 25 November 2026: none is needed to share it. */
   it('are not needed to share it, and are fixed once it is', async () => {
     const drafted = await draft();
-    await write(drafted.id, { PROGRESS: 'Signed ADB.' });
+    await write(drafted.id, { OVERVIEW: 'Signed ADB.' });
 
     expect(
       (await app.send('POST', `/api/clients/meeting-reports/${drafted.id}/share`, associate))
         .status,
     ).toBe(200);
 
-    const late = await write(drafted.id, { PROGRESS: 'Signed ADB and Ecobank.' });
+    const late = await write(drafted.id, { OVERVIEW: 'Signed ADB and Ecobank.' });
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({ error: 'MeetingReportShared' });
 
@@ -1301,14 +1374,14 @@ describe('the written sections', () => {
     const drafted = await draft();
 
     for (const somebody of [colleague, bdManager]) {
-      expect((await write(drafted.id, { PROGRESS: 'Not mine.' }, somebody)).status).toBe(404);
+      expect((await write(drafted.id, { OVERVIEW: 'Not mine.' }, somebody)).status).toBe(404);
     }
   });
 });
 
-/* ------------------------------------------------------------- a report as a PDF */
+/* ---------------------------------------------------------- downloading a report */
 
-describe('a report as a PDF', () => {
+describe('downloading a report', () => {
   async function draftOf(as: Asker): Promise<Report> {
     const response = await app.send('POST', '/api/clients/meeting-reports', as, {});
     expect(response.status).toBe(201);
@@ -1318,6 +1391,10 @@ describe('a report as a PDF', () => {
 
   function pdf(id: string, as: Asker) {
     return app.send('GET', `/api/clients/meeting-reports/${id}/pdf`, as);
+  }
+
+  function docx(id: string, as: Asker) {
+    return app.send('GET', `/api/clients/meeting-reports/${id}/docx`, as);
   }
 
   /* The user, 25 November 2026: drafts too, which the PDF marks as one. */
@@ -1338,15 +1415,44 @@ describe('a report as a PDF', () => {
     expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });
 
+  /* The user, 8 December 2026: either, whichever is picked. */
+  it('downloads as a Word document too, saying the same', async () => {
+    const drafted = await draftOf(associate);
+    await app.send('PATCH', `/api/clients/meeting-reports/${drafted.id}/sections`, associate, {
+      sections: { ACHIEVEMENTS: 'Signed ADB\nGave a demo' },
+    });
+
+    const response = await docx(drafted.id, associate);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-disposition')).toMatch(
+      new RegExp(
+        `^attachment; filename="meeting-report-[a-z0-9-]+-${ROLE_BEGAN}-to-${TODAY}\\.docx"$`,
+      ),
+    );
+    expect(paragraphsOf(Buffer.from(await response.arrayBuffer())).slice(3)).toEqual([
+      'Key Achievements',
+      'Signed ADB',
+      'Gave a demo',
+    ]);
+  });
+
   it('downloads for a BD manager once shared, and for nobody else', async () => {
     const drafted = await draftOf(associate);
 
-    expect((await pdf(drafted.id, bdManager)).status).toBe(404);
+    for (const download of [pdf, docx]) {
+      expect((await download(drafted.id, bdManager)).status).toBe(404);
+    }
 
     await app.send('POST', `/api/clients/meeting-reports/${drafted.id}/share`, associate);
 
-    expect((await pdf(drafted.id, bdManager)).status).toBe(200);
-    expect((await pdf(drafted.id, colleague)).status).toBe(404);
-    expect((await pdf(drafted.id, nobody)).status).toBe(404);
+    for (const download of [pdf, docx]) {
+      expect((await download(drafted.id, bdManager)).status).toBe(200);
+      expect((await download(drafted.id, colleague)).status).toBe(404);
+      expect((await download(drafted.id, nobody)).status).toBe(404);
+    }
   });
 });

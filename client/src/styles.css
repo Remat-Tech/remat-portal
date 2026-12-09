@@ -1214,6 +1214,43 @@ a.portal-app:hover {
   font-weight: 600;
 }
 
+/* Clients has more tabs than a phone has room for: they scroll sideways in their own strip, which
+   runs to the screen's edge and fades there, as Rota's do, rather than pushing the page wide. */
+@media (max-width: 56rem) {
+  .clients-views {
+    margin-right: calc((var(--gap-lg) + env(safe-area-inset-right)) * -1);
+    margin-left: calc((var(--gap-lg) + env(safe-area-inset-left)) * -1);
+    padding-right: calc(var(--gap-lg) + env(safe-area-inset-right));
+    padding-left: calc(var(--gap-lg) + env(safe-area-inset-left));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 1.75rem;
+    /* It would lie over the line under the tab shown. The fade says there are more. */
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      #000 var(--gap),
+      #000 calc(100% - var(--gap)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      #000 var(--gap),
+      #000 calc(100% - var(--gap)),
+      transparent 100%
+    );
+  }
+
+  /* Not over the strip's line, which would give it a pixel to scroll down. */
+  .clients-views a {
+    flex: none;
+    margin-bottom: 0;
+    white-space: nowrap;
+  }
+}
+
 /* ------------------------------------------------------------- clients setup, #293 */
 
 /* The sections of setup down the side, and the one chosen beside them. */
@@ -1740,6 +1777,31 @@ a.portal-app:hover {
     opacity 120ms ease-out,
     transform 120ms ease-out,
     visibility 0s;
+}
+
+/* On a phone a heading's tip opens under the heading, within its width, and not off the screen's
+   edge. */
+@media (max-width: 760px) {
+  .clients-setup-head,
+  .clients-reason-list-head {
+    position: relative;
+  }
+
+  .clients-setup-head .clients-info,
+  .clients-reason-list-head .clients-info {
+    position: static;
+  }
+
+  .clients-setup-head .clients-info-tip,
+  .clients-reason-list-head .clients-info-tip {
+    left: 0;
+    max-width: min(22rem, 100%);
+  }
+
+  .clients-setup-head .clients-info-tip::before,
+  .clients-reason-list-head .clients-info-tip::before {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3458,7 +3520,53 @@ button.clients-pill.is-missing:hover {
   padding: 0 1.25rem 1rem;
 }
 
-/* A deal's stage, #278: seven short steps filled up to where it stands. Green once won; grey
+/* A pipeline's open deals or its won ones: two halves of one switch. */
+.clients-open-won {
+  display: inline-flex;
+  gap: 0.2rem;
+  margin-bottom: 1rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--card);
+}
+
+.clients-open-won a {
+  padding: 0.35rem 1.1rem;
+  border-radius: calc(var(--radius-small) - 0.15rem);
+  color: var(--ink-soft);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.clients-open-won a:hover {
+  color: var(--ink);
+}
+
+.clients-open-won a[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The day a deal was won, on one line. */
+.clients-won-on {
+  white-space: nowrap;
+}
+
+/* Won deals under the open ones, while they are implemented and followed up. */
+.clients-won {
+  border-top: 1px solid var(--line);
+}
+
+.clients-won > h4 {
+  margin: 0;
+  padding: 1rem 1.25rem 0.25rem;
+  font-family: inherit;
+  font-size: 0.9375rem;
+}
+
+/* A deal's stage, #278: short steps filled up to where it stands. Green once won; grey
    once lost or exited, kept where it ended. */
 .clients-ladder {
   display: flex;
@@ -3468,7 +3576,7 @@ button.clients-pill.is-missing:hover {
 
 .clients-ladder > i {
   flex: none;
-  width: 0.85rem;
+  width: 0.65rem;
   height: 0.3rem;
   border-radius: 2px;
   background: var(--line-strong);
@@ -10681,6 +10789,23 @@ button.linkish.file-name {
   font-size: 0.875rem;
 }
 
+/* The button to download it, and its menu, which opens towards the middle of the page. */
+.clients-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.clients-download svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.clients-report-asof .clients-add-menu {
+  right: auto;
+  left: 0;
+}
+
 .clients-report-sections {
   display: grid;
   gap: var(--gap);
@@ -10689,6 +10814,10 @@ button.linkish.file-name {
 .clients-report-section .clients-panel-head h3 .muted {
   margin-left: 0.35rem;
   font-weight: 400;
+}
+
+.clients-report > .clients-report-section + .clients-report-section {
+  margin-top: var(--gap);
 }
 
 .clients-report-lines {
@@ -10745,7 +10874,37 @@ button.linkish.file-name {
 
 .clients-report-written-list {
   margin: 0;
-  padding: 0 1.25rem 1rem;
+  padding: 0 1.25rem;
+}
+
+.clients-report-written > :last-child {
+  padding-bottom: 1rem;
+}
+
+/* The heading several paragraphs share: the clients', and who did what. */
+.clients-report-written-group h4 {
+  margin: 0 1.25rem;
+  padding: 1rem 0 0.4rem;
+  border-top: 1px solid var(--line);
+}
+
+.clients-report-fields h4 {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.clients-report-written-group h4,
+.clients-report-fields h4 {
+  color: var(--ink-soft);
+  font-family: var(--face-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* As tall as what is in it, where the browser can, so a filled-in paragraph is read whole. */
+.clients-report-fields textarea {
+  field-sizing: content;
+  min-height: 5.5rem;
+  max-height: 22rem;
 }
 
 .clients-report-written-list > div {

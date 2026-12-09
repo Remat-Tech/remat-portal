@@ -14,8 +14,8 @@
  * POC is its CS lead's or a BD manager's (CLI 35, TDD 12.1), whoever owns the deals it covers.
  *
  * The database holds the same rules whoever writes: only a deal in its POC is exited
- * (`clients_opportunity_exit_shape`), and goes live from there only as a win
- * (`clients_opportunity_live_after_signing`, `clients_opportunity_won_is_live`).
+ * (`clients_opportunity_exit_shape`), and a deal with a POC closes only from there, as a win
+ * (`clients_opportunity_closes_after_its_poc`, `clients_opportunity_won_is_closed`).
  */
 
 import type { Actor } from '../../core/auth/actor.js';
@@ -63,8 +63,8 @@ export class StageForPoc {
   ) {}
 
   /**
-   * The POC converted for this deal (CLI 48, CLI 49): to Live from its POC, which wins it and adds
-   * its product to what the client uses (CLI 25), as a move to Live by hand does without a POC.
+   * The POC converted for this deal (CLI 48, CLI 49): to Close from its POC, which wins it, as a
+   * move to Close by hand does without a POC (the user, 8 December 2026).
    * Given `revaluedTo`, its value is revised as it converts (CLI 49, #287), the old value kept in
    * its history and the new one put down to the conversion.
    */
@@ -75,7 +75,7 @@ export class StageForPoc {
       this.opportunities.move(
         actor,
         id,
-        { from: 'POC', to: 'LIVE', note: null },
+        { from: 'POC', to: 'CLOSE', note: null },
         this.today(),
         undefined,
         revaluedTo,

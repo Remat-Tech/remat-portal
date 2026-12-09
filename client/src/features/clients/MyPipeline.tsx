@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { type DealStage, isNotSignedIn, myPipeline, type PipelineEntry } from '../../api';
+import {
+  DEAL_STAGES,
+  type DealStage,
+  isNotSignedIn,
+  myPipeline,
+  type PipelineEntry,
+} from '../../api';
 import { money, weekday } from '../../format';
 import { Icon } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
@@ -67,9 +73,7 @@ export function MyPipeline({ onSignedOut }: { onSignedOut: () => void }) {
           .map((entry) => [entry.deal.product.id, entry.deal.product.name]),
       ),
     ].sort((one, other) => one[1].localeCompare(other[1]));
-  const stages = (Object.keys(STAGE_NAME) as DealStage[]).filter((one) =>
-    all.some((entry) => entry.deal.stage === one),
-  );
+  const stages = DEAL_STAGES.filter((one) => all.some((entry) => entry.deal.stage === one));
   const clients = new Set(shown.map((entry) => entry.deal.client.id)).size;
 
   return (
@@ -227,7 +231,15 @@ function PipelineRow({ entry, today }: { entry: PipelineEntry; today: string }) 
 }
 
 /** "5 days overdue", "Due today", or "Fri 23 Oct". */
-function When({ dueOn, overdue, today }: { dueOn: string; overdue: boolean; today: string }) {
+export function When({
+  dueOn,
+  overdue,
+  today,
+}: {
+  dueOn: string;
+  overdue: boolean;
+  today: string;
+}) {
   if (overdue) {
     const late = daysBetween(dueOn, today);
     return (

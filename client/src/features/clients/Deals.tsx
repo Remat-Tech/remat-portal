@@ -18,6 +18,7 @@ import {
   moveDeal,
   offeredProducts,
   openDeal,
+  type PastDealStage,
   reassignDeal,
   type WaitingOnWhat,
 } from '../../api';
@@ -30,7 +31,8 @@ import { Dialog, DialogFoot, Field, useSending } from './ui';
 
 /**
  * A client's opportunities, which are also called deals: the figures across the top of the client
- * page, the open ones as a table, the ended ones folded away beneath, and opening and editing one.
+ * page, the open ones as a table, the won ones under them while they are implemented and followed up,
+ * the lost and exited ones folded away beneath, and opening and editing one.
  * #277, Clients SRS CLI 10 to CLI 17, CLI 75 to CLI 77, CLI 99. Each one's stage, moving it, and
  * whether it will have a POC: #278, CLI 18 to CLI 26.
  *
@@ -160,7 +162,12 @@ export function ClientDeals({
   };
 
   const live = client.opportunities.filter((deal) => deal.outcome === 'OPEN');
-  const ended = client.opportunities.filter((deal) => deal.outcome !== 'OPEN');
+  /* Still to be implemented and followed up, so shown and not folded away (the user, 8 December
+     2026). Counted in none of the open figures. */
+  const won = client.opportunities.filter((deal) => deal.outcome === 'WON');
+  const ended = client.opportunities.filter(
+    (deal) => deal.outcome === 'LOST' || deal.outcome === 'EXITED',
+  );
 
   return (
     <section className="clients-panel" aria-labelledby="clients-deals-heading">
@@ -193,6 +200,21 @@ export function ClientDeals({
           }}
           onChecklist={setChecking}
         />
+      )}
+
+      {won.length === 0 ? null : (
+        <div className="clients-won">
+          <h4>Won</h4>
+          <DealTable
+            deals={won}
+            onEdit={() => undefined}
+            onMove={setMoving}
+            onHistory={(deal) => {
+              onShowActivity(deal.id);
+            }}
+            onChecklist={setChecking}
+          />
+        </div>
       )}
 
       {ended.length === 0 ? null : (
@@ -280,8 +302,8 @@ export function ClientDeals({
  * Opportunities as a table: product, stage, expected close, what it is waiting on, and its value
  * with the probability under it. Its history, stages and values, is open to anybody reading it
  * (#277, #278). Moving and editing are offered where the server says this person may: its owner or
- * a BD manager, while it is open (CLI 13), and moving not while it is in its POC (CLI 24). An ended
- * one says how it ended instead.
+ * a BD manager, while it is open (CLI 13), and moving not while it is in its POC (CLI 24). A won one
+ * is still moved, to Implementation and Follow up. An ended one says how it ended.
  *
  * On a phone each row becomes a card of its own, every cell labelled, since four columns do not
  * fit beside each other there (NFR CLI USA 02).
@@ -317,7 +339,10 @@ function DealTable({
       </thead>
       <tbody>
         {deals.map((deal) => (
-          <tr key={deal.id} className={deal.outcome === 'OPEN' ? undefined : 'is-ended'}>
+          <tr
+            key={deal.id}
+            className={deal.outcome === 'OPEN' || deal.outcome === 'WON' ? undefined : 'is-ended'}
+          >
             <td data-label="Product">
               <strong>{deal.product.name}</strong>
               <small>{deal.product.lineName}</small>
@@ -335,19 +360,22 @@ function DealTable({
                 together. Each missing one says so by name (CLI 06). */}
             <td data-label="Value" className="is-figure">
               {deal.value === null ? <NotSet what="No value" /> : <span>{money(deal.value)}</span>}
-              <small>
-                {deal.probability === null ? (
-                  <NotSet what="No probability" />
-                ) : (
-                  `${String(deal.probability)}%`
-                )}
-                {' · '}
-                {deal.expectedClose === null ? (
-                  <NotSet what="No close" />
-                ) : (
-                  `${deal.expectedClose.half} ${String(deal.expectedClose.year)}`
-                )}
-              </small>
+              {/* Won, it has closed: how likely and when are no longer asked. */}
+              {deal.outcome === 'WON' ? null : (
+                <small>
+                  {deal.probability === null ? (
+                    <NotSet what="No probability" />
+                  ) : (
+                    `${String(deal.probability)}%`
+                  )}
+                  {' · '}
+                  {deal.expectedClose === null ? (
+                    <NotSet what="No close" />
+                  ) : (
+                    `${deal.expectedClose.half} ${String(deal.expectedClose.year)}`
+                  )}
+                </small>
+              )}
             </td>
             <td className="clients-deals-actions">
               <span className="clients-deal-buttons">
@@ -466,31 +494,41 @@ const WAITING_ON: { value: WaitingOnWhat; label: string; short: string }[] = [
 /* ----------------------------------------------------------------------- its stage */
 
 /** How each stage is named on the screen. */
-export const STAGE_NAME: Record<DealStage, string> = {
+export const STAGE_NAME: Record<PastDealStage, string> = {
   DISCOVERY: 'Discovery',
   QUALIFICATION: 'Qualification',
   PROPOSAL: 'Proposal',
+  DEMO: 'Demo',
   NEGOTIATION: 'Negotiation',
-  CONTRACT_SIGNED: 'Contract signed',
   POC: 'POC',
+  CLOSE: 'Close',
+  IMPLEMENTATION: 'Implementation',
+  FOLLOW_UP: 'Follow up',
+  /* Until 8 December 2026, and still named by past moves and reports. */
+  CONTRACT_SIGNED: 'Contract signed',
   LIVE: 'Live',
 };
 
+/** The stages a deal goes through: all of them, less POC where it is known there will be none. */
+function stagesOf({ hasPoc }: { hasPoc: boolean | null }): readonly DealStage[] {
+  return hasPoc === false ? DEAL_STAGES.filter((stage) => stage !== 'POC') : DEAL_STAGES;
+}
+
 /**
- * Where a deal stands: the stage by name, a ladder of seven steps filled up to it, green once won,
+ * Where a deal stands: the stage by name, a ladder of steps filled up to it, green once won,
  * and under it whether it will have a POC, or that nobody has said (CLI 06, CLI 19). A deal lost
  * or exited says why instead, and any note, so the next person to open the client sees what was
  * tried and why it stopped (CLI 55, #279).
  */
 function StageCell({ deal }: { deal: Deal }) {
-  const at = DEAL_STAGES.indexOf(deal.stage);
+  const stages = stagesOf(deal);
 
   return (
     <>
       <span>
         {STAGE_NAME[deal.stage]}
         <span className="visually-hidden">
-          , stage {at + 1} of {DEAL_STAGES.length}
+          , stage {stages.indexOf(deal.stage) + 1} of {stages.length}
         </span>
       </span>
       <Ladder deal={deal} />
@@ -499,7 +537,7 @@ function StageCell({ deal }: { deal: Deal }) {
           {deal.hasPoc === null ? (
             <NotSet what="POC not decided" />
           ) : deal.poc !== null ? (
-            <PocLabel poc={deal.poc} />
+            <PocLabel poc={deal.poc} over={deal.outcome !== 'OPEN'} />
           ) : deal.hasPoc ? (
             'With a POC'
           ) : (
@@ -521,10 +559,18 @@ function StageCell({ deal }: { deal: Deal }) {
 }
 
 /**
- * The POC a deal is in, which its contract's signing started (#285): since when, and the day it is
- * to be decided by, opening the POC's page.
+ * The POC a deal is in, which moving it to POC started (#285): since when, and the day it is to be
+ * decided by, opening the POC's page. Once won, the POC it was won from.
  */
-function PocLabel({ poc }: { poc: NonNullable<Deal['poc']> }) {
+function PocLabel({ poc, over }: { poc: NonNullable<Deal['poc']>; over: boolean }) {
+  if (over) {
+    return (
+      <span className="clients-deal-poc">
+        From <a href={`#/clients/poc/${poc.id}`}>its POC</a>
+      </span>
+    );
+  }
+
   return (
     <span className="clients-deal-poc">
       <a href={`#/clients/poc/${poc.id}`}>In a POC</a> since {day(poc.startedOn)} · decision by{' '}
@@ -533,14 +579,15 @@ function PocLabel({ poc }: { poc: NonNullable<Deal['poc']> }) {
   );
 }
 
-/** Seven short steps filled up to where a deal stands: green once won, grey once lost or exited. */
-export function Ladder({ deal }: { deal: Pick<Deal, 'stage' | 'outcome'> }) {
-  const at = DEAL_STAGES.indexOf(deal.stage);
+/** Short steps filled up to where a deal stands: green once won, grey once lost or exited. */
+export function Ladder({ deal }: { deal: Pick<Deal, 'stage' | 'outcome' | 'hasPoc'> }) {
+  const stages = stagesOf(deal);
+  const at = stages.indexOf(deal.stage);
   const tone = deal.outcome === 'WON' ? ' is-won' : deal.outcome === 'OPEN' ? '' : ' is-ended';
 
   return (
     <span className={`clients-ladder${tone}`} aria-hidden="true">
-      {DEAL_STAGES.map((stage, step) => (
+      {stages.map((stage, step) => (
         <i key={stage} className={step <= at ? 'is-reached' : undefined} />
       ))}
     </span>
@@ -555,8 +602,8 @@ export function Ladder({ deal }: { deal: Pick<Deal, 'stage' | 'outcome'> }) {
  * (CLI 21). Where it cannot go forward at all, the one thing in the way is said once, in the
  * server's words; which stages are open is the server's answer, so the rules are written once.
  *
- * Whether there will be a POC is at the top, a tap to change until the contract is signed and
- * saved at once, since Contract signed waits on it (CLI 19). Once signed, it is said, not asked.
+ * Whether there will be a POC is at the top, a tap to change and saved at once, since POC and Close
+ * wait on it (CLI 19). Not once the deal has closed, when it is settled.
  */
 function StageDialog({
   deal: given,
@@ -591,6 +638,8 @@ function StageDialog({
   /* The server lists every stage in order, so what is after this one is ahead of it. */
   const ahead = deal.moves.slice(DEAL_STAGES.indexOf(deal.stage) + 1);
   const next = ahead.find((option) => option.open);
+  /* The stage it would go to, for what is in the way of it: not POC, where it will have none. */
+  const blocked = ahead.find((option) => option.stage !== 'POC' || deal.hasPoc !== false);
   const open = deal.moves.filter((option) => option.open);
   const target = open.find((option) => option.stage === picked) ?? next;
   const needsNote = target?.needsNote === true;
@@ -637,9 +686,9 @@ function StageDialog({
           </span>
         </div>
 
-        <div className="clients-move-poc">
-          <span id={pocLabel}>Will there be a POC?</span>
-          {deal.may.decidePoc ? (
+        {deal.may.decidePoc ? (
+          <div className="clients-move-poc">
+            <span id={pocLabel}>Will there be a POC?</span>
             <PocChoice
               labelledBy={pocLabel}
               value={deal.hasPoc}
@@ -648,32 +697,38 @@ function StageDialog({
                 if (hasPoc !== null) answer(hasPoc);
               }}
             />
-          ) : (
-            <span className="muted">{deal.hasPoc ? 'Yes' : 'No'} · settled at signing</span>
-          )}
-        </div>
+          </div>
+        ) : null}
         {answerProblem === undefined ? null : <Notice problem={answerProblem} />}
 
         {target === undefined ? (
           /* Nowhere to go forward by hand: the one thing in the way, said once. */
           <p className="clients-move-blocked">
             <Icon name="info" />
-            <span>{ahead[0]?.why ?? 'This deal has nowhere further to go.'}</span>
+            <span>{blocked?.why ?? 'This deal has nowhere further to go.'}</span>
           </p>
         ) : (
           <>
             <button
               type="submit"
-              className={`primary clients-move-go${target.stage === 'LIVE' ? ' is-win' : ''}`}
+              className={`primary clients-move-go${target.stage === 'CLOSE' ? ' is-win' : ''}`}
               disabled={busy || (needsNote && note.trim() === '')}
             >
-              {busy ? 'Moving…' : moveLabel(target.stage, target.needsNote)}
+              {busy
+                ? 'Moving…'
+                : target.needsNote
+                  ? `Move back to ${STAGE_NAME[target.stage]}`
+                  : `Move to ${STAGE_NAME[target.stage]} →`}
             </button>
-            {target.stage === 'LIVE' ? (
+            {target.stage === 'CLOSE' ? (
+              <p className="clients-move-sub">
+                The contract is signed and the deal is won. It does not move back after this.
+              </p>
+            ) : target.stage === 'FOLLOW_UP' ? (
               <p className="clients-move-sub">
                 Adds {deal.product.name} to what {clientName} uses, from today.
               </p>
-            ) : target.stage === 'CONTRACT_SIGNED' && deal.hasPoc === true ? (
+            ) : target.stage === 'POC' ? (
               <p className="clients-move-sub">
                 Starts the ten week POC today, with {deal.owner.name} as its CS lead.
               </p>
@@ -903,13 +958,6 @@ function LoseDialog({
   );
 }
 
-/** What the one big button says: where the deal goes, and that Live is a win. */
-function moveLabel(stage: DealStage, back: boolean): string {
-  if (stage === 'LIVE') return 'Mark as won';
-
-  return back ? `Move back to ${STAGE_NAME[stage]}` : `Move to ${STAGE_NAME[stage]} →`;
-}
-
 /**
  * Whether a deal will have a POC, as a choice of two or three side by side (CLI 19). "Not sure
  * yet" is offered where the answer can be taken back, in the deal's own form; the move card saves
@@ -1004,7 +1052,7 @@ function DealDialog({
   const reassigns = deal !== undefined && deal.may.reassign;
   const [people, setPeople] = useState<ClientsHolder[] | undefined>(undefined);
   const [ownerId, setOwnerId] = useState(deal?.owner.id ?? client.owner.id);
-  /* Settled once its contract is signed (CLI 19): shown, not offered. */
+  /* Settled once its POC has started (CLI 19): shown, not offered. */
   const pocSettled = deal !== undefined && !deal.may.decidePoc;
   const pocLabel = useId();
   const [waitingOn, setWaitingOn] = useState<'' | WaitingOnWhat>(deal?.waitingOn?.on ?? '');
@@ -1072,7 +1120,7 @@ function DealDialog({
       expectedClose: half === '' ? null : { half, year: year === '' ? thisYear : Number(year) },
       waitingOn: waitingOn === '' ? null : { on: waitingOn, note: waitingNote },
       statedInterest,
-      /* Not sent once settled, so saving a signed deal never touches it. */
+      /* Not sent once settled, so saving a deal in its POC never touches it. */
       ...(pocSettled ? {} : { hasPoc }),
     };
 
@@ -1303,7 +1351,7 @@ function DealDialog({
           </span>
           {pocSettled ? (
             <p className="muted clients-field-static">
-              {deal?.hasPoc === true ? 'Yes' : 'No'} · settled when the contract was signed
+              {deal?.hasPoc === true ? 'Yes' : 'No'} · settled when the POC started
             </p>
           ) : (
             <PocChoice

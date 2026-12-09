@@ -4,8 +4,9 @@ import {
   type CeoReportView,
   changeCeoReport,
   discardCeoReport,
-  downloadCeoReportPdf,
+  downloadCeoReport,
   isNotSignedIn,
+  type ReportFormat,
   submitCeoReport,
   updateCeoReportFigures,
   writeCeoReportSections,
@@ -16,7 +17,13 @@ import { Notice, type Problem, problemFrom } from '../../problem';
 import { STAGE_NAME } from './Deals';
 import { PeriodDialog } from './MeetingReports';
 import { HEALTH_NAME } from './PocsView';
-import { ConfirmDialog, SectionsDialog, todayInAccra, WrittenSections } from './ReportParts';
+import {
+  ConfirmDialog,
+  DownloadMenu,
+  SectionsDialog,
+  todayInAccra,
+  WrittenSections,
+} from './ReportParts';
 import { Count, MoneyLines, Tile, Tiles } from './Tiles';
 
 const STATUS_NAME: Record<CeoReportView['status'], string> = {
@@ -28,11 +35,13 @@ const STATUS_NAME: Record<CeoReportView['status'], string> = {
 /**
  * A CEO report's page, at `#/clients/ceo-report/{id}`. #292, Clients SRS CLI 83.
  *
- * As saved with the report: the team's numbers, the pipeline as it stood, a row per associate,
- * what the BD manager wrote, and what each associate wrote in the reports they shared. Its author
+ * As saved with the report: the company's numbers for the period, the pipeline as it stood, a row
+ * per person in clients, and the report in words, all from the company's pipeline, everybody's
+ * logged work (the user, 9 December 2026). Its author
  * may update the figures, change the period, write their sections, discard it, or submit it to
  * the Chief Executive, which fixes it and is the only thing that sends anything (#292). The Chief
- * Executive reads it here once submitted. Whoever may open it may download it as a PDF.
+ * Executive reads it here once submitted. Whoever may open it may download its words on the
+ * letterhead, as a PDF or a Word document; the figures stay here (the user, 8 December 2026).
  */
 export function CeoReportPage({
   id,
@@ -46,7 +55,7 @@ export function CeoReportPage({
 }) {
   const [report, setReport] = useState<CeoReportView | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
-  const [busy, setBusy] = useState<'figures' | 'pdf' | undefined>(undefined);
+  const [busy, setBusy] = useState<'figures' | 'download' | undefined>(undefined);
   const [open, setOpen] = useState<'period' | 'sections' | 'submit' | 'discard' | undefined>(
     undefined,
   );
@@ -73,13 +82,13 @@ export function CeoReportPage({
 
   useEffect(load, [load]);
 
-  const run = (what: 'figures' | 'pdf') => {
-    setBusy(what);
-    (what === 'pdf'
-      ? downloadCeoReportPdf(id)
-      : updateCeoReportFigures(id).then((found) => {
+  const run = (what: 'figures' | ReportFormat) => {
+    setBusy(what === 'figures' ? what : 'download');
+    (what === 'figures'
+      ? updateCeoReportFigures(id).then((found) => {
           setReport(found);
         })
+      : downloadCeoReport(id, what)
     )
       .then(() => {
         setProblem(undefined);
@@ -130,17 +139,9 @@ export function CeoReportPage({
             </div>
           </header>
 
-          <p className="clients-report-asof">
+          <div className="clients-report-asof">
             <span className="muted">Figures as of {moment(report.figuresAt)}</span>
-            <button
-              type="button"
-              disabled={busy !== undefined}
-              onClick={() => {
-                run('pdf');
-              }}
-            >
-              {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}
-            </button>
+            <DownloadMenu busy={busy === 'download'} disabled={busy !== undefined} onPick={run} />
             {report.may.change ? (
               <>
                 <button
@@ -183,12 +184,12 @@ export function CeoReportPage({
                 </button>
               </>
             ) : null}
-          </p>
+          </div>
 
           {open === 'period' ? (
             <PeriodDialog
               title="Change the period"
-              intro="The days it covers. Its figures are saved afresh for them."
+              intro="The days it covers. Its figures are filled in afresh for them, and so are the words you haven't changed."
               initial={report.period}
               latest={todayInAccra()}
               doing="Saving…"
@@ -208,7 +209,7 @@ export function CeoReportPage({
             /* The one thing that sends anything (#292): asked first, every time. */
             <ConfirmDialog
               title="Submit this report to the CEO?"
-              intro="Its figures are saved as they stand now, and it can't be changed after. The Chief Executive can then read it, and gets an email with a link."
+              intro="Its figures are saved as they stand now and its words as you see them, and it can't be changed after. The Chief Executive can then read it, and gets an email with a link."
               doing="Submitting…"
               done="Submit"
               run={() => submitCeoReport(id).then(saved)}
@@ -235,7 +236,7 @@ export function CeoReportPage({
           <CeoPipeline report={report} />
           <TeamTable report={report} />
           <WrittenSections
-            title="From the BD manager"
+            title="The report"
             sections={report.sections}
             onWrite={
               report.may.change
@@ -245,7 +246,6 @@ export function CeoReportPage({
                 : undefined
             }
           />
-          <AssociatesWords report={report} />
         </>
       )}
     </section>
@@ -257,9 +257,6 @@ function CeoTiles({ report }: { report: CeoReportView }) {
 
   return (
     <Tiles>
-      <Tile label="Reports shared">
-        <Count of={totals.reports} />
-      </Tile>
       <Tile label="Activities">
         <Count of={totals.activities} />
       </Tile>
@@ -317,7 +314,7 @@ function CeoPipeline({ report }: { report: CeoReportView }) {
   );
 }
 
-/** A row per associate, from the meeting reports they shared in the period, and the total. */
+/** A row per person in clients, from what they logged in the period, and the company's total. */
 function TeamTable({ report }: { report: CeoReportView }) {
   if (report.team.length === 0) {
     return (
@@ -325,16 +322,13 @@ function TeamTable({ report }: { report: CeoReportView }) {
         <header className="clients-panel-head">
           <h3>The team</h3>
         </header>
-        <p className="muted clients-reports-none">No meeting reports were shared in this period.</p>
+        <p className="muted clients-reports-none">Nobody logged any work in this period.</p>
       </section>
     );
   }
 
   const cells = (row: CeoReportView['totals']) => (
     <>
-      <td data-label="Reports" className="is-figure">
-        {row.reports}
-      </td>
       <td data-label="Activities" className="is-figure">
         {row.activities}
       </td>
@@ -361,10 +355,7 @@ function TeamTable({ report }: { report: CeoReportView }) {
       <table className="clients-deals clients-reports-list">
         <thead>
           <tr>
-            <th scope="col">Associate</th>
-            <th scope="col" className="is-figure">
-              Reports
-            </th>
+            <th scope="col">Team member</th>
             <th scope="col" className="is-figure">
               Activities
             </th>
@@ -397,43 +388,6 @@ function TeamTable({ report }: { report: CeoReportView }) {
           </tr>
         </tbody>
       </table>
-    </section>
-  );
-}
-
-/** What each associate wrote in the meeting reports they shared in the period. */
-function AssociatesWords({ report }: { report: CeoReportView }) {
-  return (
-    <section className="clients-panel clients-report-section clients-report-written">
-      <header className="clients-panel-head">
-        <h3>In the associates&rsquo; words</h3>
-      </header>
-      {report.words.length === 0 ? (
-        <p className="muted clients-reports-none">No meeting reports were shared in this period.</p>
-      ) : (
-        <dl className="clients-report-written-list">
-          {report.words.flatMap((shared) => {
-            const written = shared.sections.filter((section) => section.body !== null);
-            const whose = `${shared.author.name} · ${period(shared.period.from, shared.period.to)}`;
-
-            return written.length === 0
-              ? [
-                  <div key={shared.reportId}>
-                    <dt>{whose}</dt>
-                    <dd className="muted">Nothing written</dd>
-                  </div>,
-                ]
-              : written.map((section) => (
-                  <div key={`${shared.reportId}-${section.key}`}>
-                    <dt>
-                      {shared.author.name} · {section.heading}
-                    </dt>
-                    <dd>{section.body}</dd>
-                  </div>
-                ));
-          })}
-        </dl>
-      )}
     </section>
   );
 }

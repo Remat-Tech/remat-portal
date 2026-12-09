@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import {
   ApiError,
   addChecklistItem,
@@ -32,7 +32,7 @@ import { EditButton } from '../../ActionButtons';
 import { day } from '../../format';
 import { Icon, type IconName } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
-import { Dialog, Field, InfoTip, useAddress, useSending } from './ui';
+import { Dialog, Field, InfoTip, MenuButton, useAddress, useSending } from './ui';
 
 /**
  * Setup, for a BD manager: a menu of its sections down the side, and the one chosen beside it.
@@ -647,11 +647,7 @@ function InlineName({
   );
 }
 
-/**
- * One "+" button that opens a short menu of what can be added. A menu button as a screen reader
- * expects one: it says it has a menu and whether it is open, the arrow keys move between the
- * items, Escape or a click anywhere else closes it, and focus goes back to the button.
- */
+/** One "+" button that opens a short menu of what can be added. */
 function AddMenu({
   disabled,
   productBlocked,
@@ -662,120 +658,27 @@ function AddMenu({
   productBlocked: string | undefined;
   onPick: (what: 'product' | 'line') => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const menuId = useId();
-  const wrapper = useRef<HTMLDivElement | null>(null);
-  const button = useRef<HTMLButtonElement | null>(null);
-
-  /* The parent first, and a word on each, so the two are not jargon to decode. */
-  const items: { what: 'product' | 'line'; label: string; hint: string; blocked?: string }[] = [
-    { what: 'line', label: 'Product line', hint: 'Groups related products' },
-    {
-      what: 'product',
-      label: 'Product',
-      hint: 'Goes in a product line',
-      blocked: productBlocked,
-    },
-  ];
-
-  /* A click anywhere outside closes it. */
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const away = (event: MouseEvent) => {
-      if (wrapper.current !== null && !wrapper.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', away);
-
-    return () => {
-      document.removeEventListener('mousedown', away);
-    };
-  }, [open]);
-
-  /* Opened, the first item that can be chosen takes focus, so the keys work straight away. */
-  useEffect(() => {
-    if (open) {
-      wrapper.current
-        ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
-        ?.focus();
-    }
-  }, [open]);
-
-  const close = () => {
-    setOpen(false);
-    button.current?.focus();
-  };
-
-  const move = (from: HTMLElement, step: 1 | -1) => {
-    const enabled = Array.from(
-      wrapper.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ??
-        [],
-    );
-    const at = enabled.indexOf(from as HTMLButtonElement);
-
-    enabled[(at + step + enabled.length) % enabled.length]?.focus();
-  };
-
   return (
-    <div className="clients-add" ref={wrapper}>
-      <button
-        ref={button}
-        type="button"
-        className="primary clients-add-button"
-        aria-label="Add"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        disabled={disabled}
-        onClick={() => {
-          setOpen((was) => !was);
-        }}
-      >
-        <span className="clients-add-plus">
-          <Icon name="plus" />
-        </span>
-      </button>
-
-      {open ? (
-        <div
-          id={menuId}
-          role="menu"
-          aria-label="Add"
-          className="clients-add-menu"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              close();
-            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              move(event.target as HTMLElement, event.key === 'ArrowDown' ? 1 : -1);
-            } else if (event.key === 'Tab') {
-              setOpen(false);
-            }
-          }}
-        >
-          {items.map((item) => (
-            <button
-              key={item.what}
-              type="button"
-              role="menuitem"
-              disabled={item.blocked !== undefined}
-              onClick={() => {
-                setOpen(false);
-                onPick(item.what);
-              }}
-            >
-              <span>{item.label}</span>
-              <small>{item.blocked ?? item.hint}</small>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <MenuButton
+      label="Add"
+      className="primary clients-add-button"
+      disabled={disabled}
+      /* The parent first, and a word on each, so the two are not jargon to decode. */
+      items={[
+        { what: 'line', label: 'Product line', hint: 'Groups related products' },
+        {
+          what: 'product',
+          label: 'Product',
+          hint: 'Goes in a product line',
+          blocked: productBlocked,
+        },
+      ]}
+      onPick={onPick}
+    >
+      <span className="clients-add-plus">
+        <Icon name="plus" />
+      </span>
+    </MenuButton>
   );
 }
 
@@ -1503,7 +1406,7 @@ const CHECKLIST_GROUPS: readonly { group: ChecklistGroup; title: string; tip: st
   {
     group: 'PRE_POC',
     title: 'Pre-POC gates',
-    tip: 'Every one ticked before a deal with a POC is signed, which starts the POC.',
+    tip: 'Every one ticked before a deal goes to POC.',
   },
   { group: 'FOUNDATION', title: 'Foundation', tip: 'Checks for the first phase of the POC.' },
   { group: 'DEEPENING', title: 'Deepening', tip: 'Checks for the second phase of the POC.' },

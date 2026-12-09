@@ -154,6 +154,135 @@ export function Field({
 }
 
 /**
+ * A button that opens a short menu to pick from. A menu button as a screen reader expects one: it
+ * says it has a menu and whether it is open, the arrow keys move between the items, Escape or a
+ * click anywhere else closes it, and focus goes back to the button.
+ */
+export function MenuButton<What extends string>({
+  label,
+  className,
+  disabled = false,
+  items,
+  onPick,
+  children,
+}: {
+  /** What the menu is of, and the button's name for a screen reader. */
+  label: string;
+  className?: string;
+  disabled?: boolean;
+  /** `blocked` is why one cannot be picked, where it cannot. */
+  items: readonly { what: What; label: string; hint?: string; blocked?: string }[];
+  onPick: (what: What) => void;
+  /** What is drawn on the button. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const wrapper = useRef<HTMLDivElement | null>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
+
+  /* A click anywhere outside closes it. */
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const away = (event: MouseEvent) => {
+      if (wrapper.current !== null && !wrapper.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', away);
+
+    return () => {
+      document.removeEventListener('mousedown', away);
+    };
+  }, [open]);
+
+  /* Opened, the first item that can be chosen takes focus, so the keys work straight away. */
+  useEffect(() => {
+    if (open) {
+      wrapper.current
+        ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+        ?.focus();
+    }
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+
+  const move = (from: HTMLElement, step: 1 | -1) => {
+    const enabled = Array.from(
+      wrapper.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ??
+        [],
+    );
+    const at = enabled.indexOf(from as HTMLButtonElement);
+
+    enabled[(at + step + enabled.length) % enabled.length]?.focus();
+  };
+
+  return (
+    <div className="clients-add" ref={wrapper}>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        disabled={disabled}
+        onClick={() => {
+          setOpen((was) => !was);
+        }}
+      >
+        {children}
+      </button>
+
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          className="clients-add-menu"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              close();
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              move(event.target as HTMLElement, event.key === 'ArrowDown' ? 1 : -1);
+            } else if (event.key === 'Tab') {
+              setOpen(false);
+            }
+          }}
+        >
+          {items.map((item) => (
+            <button
+              key={item.what}
+              type="button"
+              role="menuitem"
+              disabled={item.blocked !== undefined}
+              onClick={() => {
+                setOpen(false);
+                onPick(item.what);
+              }}
+            >
+              <span>{item.label}</span>
+              {(item.blocked ?? item.hint) === undefined ? null : (
+                <small>{item.blocked ?? item.hint}</small>
+              )}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * An info icon whose text appears beside it: on hover, on keyboard focus, and on a tap, since a
  * phone has no hover. A screen reader is given the text as the button's description, so it is
  * read whether or not it is shown. Escape, or a tap elsewhere, puts it away.

@@ -6,6 +6,7 @@ import {
   clientActivity,
   type ClientPage,
   DEAL_STAGES,
+  type DealStage,
   isNotSignedIn,
 } from '../../api';
 import { AddButton } from '../../ActionButtons';
@@ -345,15 +346,20 @@ function tell(entry: ClientActivityEntry, named: boolean): Told {
   if (entry.fromStage === null) {
     return { icon: 'plus', tone: 'stage', headline: said('opened'), body: `At ${to}.` };
   }
-  if (entry.toOutcome === 'WON') {
+  /* Won at Close, or at Live while there was one. Its moves after that are moves like any other. */
+  if (entry.toStage === 'CLOSE' || entry.toStage === 'LIVE') {
     return {
       icon: 'tick',
       tone: 'won',
       headline: said('won'),
-      body: entry.note ?? 'Went live, and is on what they use now.',
+      body:
+        entry.note ??
+        (entry.toStage === 'CLOSE'
+          ? 'The contract is signed.'
+          : 'Went live, and is on what they use now.'),
     };
   }
-  if (entry.toOutcome !== 'OPEN') {
+  if (entry.toOutcome === 'LOST' || entry.toOutcome === 'EXITED') {
     return {
       icon: 'cross',
       tone: 'ended',
@@ -362,7 +368,9 @@ function tell(entry: ClientActivityEntry, named: boolean): Told {
     };
   }
 
-  const back = DEAL_STAGES.indexOf(entry.toStage) < DEAL_STAGES.indexOf(entry.fromStage);
+  /* No move back is to or from a stage that is gone, which is found nowhere. */
+  const from = DEAL_STAGES.indexOf(entry.fromStage as DealStage);
+  const back = from !== -1 && DEAL_STAGES.indexOf(entry.toStage as DealStage) < from;
 
   return {
     icon: back ? 'back' : 'stage',
