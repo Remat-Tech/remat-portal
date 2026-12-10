@@ -1,0 +1,52 @@
+import type { SupportViews } from '../../api';
+import { RolesView } from './RolesView';
+import type { SupportView } from './SupportPage';
+
+/**
+ * The Admin Console, from the user's mockups: a row of tabs over the panel that holds the one
+ * open. #317.
+ *
+ * Only the tabs that work are drawn (the user, 10 December 2026): Incoming for an admin, and Roles
+ * at the end of the row for a portal System Administrator, who sees only that one if they are not
+ * an admin too. The mockups' other tabs come with their own issues.
+ */
+export function AdminConsole({
+  views,
+  showing,
+  onSignedOut,
+}: {
+  views: SupportViews;
+  showing: Exclude<SupportView, 'mine'>;
+  onSignedOut: () => void;
+}) {
+  return (
+    <>
+      <nav className="support-tabs" aria-label="Admin console">
+        {views.incoming ? (
+          <a href="#/support/incoming" aria-current={showing === 'incoming' ? 'page' : undefined}>
+            Incoming
+          </a>
+        ) : null}
+        {views.manageRoles ? (
+          <a href="#/support/roles" aria-current={showing === 'roles' ? 'page' : undefined}>
+            Roles
+          </a>
+        ) : null}
+      </nav>
+
+      <section className="support-panel">
+        {showing === 'roles' ? <RolesView onSignedOut={onSignedOut} /> : <Incoming />}
+      </section>
+    </>
+  );
+}
+
+/** Every request nobody has routed yet. Empty until requests can be made, and #325 lists them. */
+function Incoming() {
+  return (
+    <>
+      <h1 className="support-title">Incoming</h1>
+      <p className="support-empty">New requests will show up here.</p>
+    </>
+  );
+}

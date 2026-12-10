@@ -79,6 +79,10 @@ import { DirectoryService } from './apps/directory/directory.service.js';
 import { type DirectoryLimits, directoryRoutes } from './apps/directory/routes.js';
 import { clientsRoutes } from './apps/clients/routes.js';
 import type { ClientsRoleRepository } from './apps/clients/role.db.js';
+import type { SupportRoleRepository } from './apps/support/role.db.js';
+import { RoleService as SupportRoleService } from './apps/support/role.service.js';
+import { supportRoutes } from './apps/support/routes.js';
+import { supportVisibility } from './apps/support/visibility.js';
 import type { ClientsClientRepository } from './apps/clients/client.db.js';
 import { ClientService } from './apps/clients/client.service.js';
 import { DashboardService } from './apps/clients/dashboard.service.js';
@@ -244,6 +248,11 @@ export interface Application {
    * Mounted outside production only, while clients is being built.
    */
   clientsRoles?: ClientsRoleRepository;
+  /**
+   * #317. Who holds a support role. Optional, so a test app without it has no support routes.
+   * Mounted outside production only, while support is being built.
+   */
+  supportRoles?: SupportRoleRepository;
   /** #293. Product lines and products. Optional, so a test app without them has no setup routes. */
   clientsProducts?: ClientsProductRepository;
   /** #276. Clients themselves. Optional, so a test app without them has no client routes. */
@@ -791,16 +800,35 @@ export function buildApp(parts: Application): Express {
     );
   }
 
-  /* #274. Which tiles are only some people's, and whether this person has them. Clients is the
-     only one, and is registered on the same terms as its routes: where they are not mounted, its
-     tile is nobody's. */
+  /* Support, requests for technical help. #317.
+
+     Still being built, so not mounted in production, as clients is: `/api/support` answers 404
+     there until it goes live, and the client hides the screen on the same terms. */
+  const supportRoles = process.env.NODE_ENV === 'production' ? undefined : parts.supportRoles;
+
+  if (supportRoles !== undefined) {
+    app.use(
+      '/api',
+      supportRoutes({
+        grants: supportRoles,
+        roles: new SupportRoleService(parts.guard, supportRoles, parts.employees),
+      }),
+    );
+  }
+
+  /* #274. Which tiles are only some people's, and whether this person has them. Each is
+     registered on the same terms as its routes: where they are not mounted, its tile is nobody's.
+     Support's answers yes for everybody (#317, Support TDD 12.2), and is listed so that it is
+     the server, not the page, that says it is open. */
   app.use(
     '/api',
     portalRoutes({
-      apps:
-        clientsRoles === undefined
+      apps: [
+        ...(clientsRoles === undefined
           ? []
-          : [clientsVisibility(parts.guard, clientsRoles, chiefExecutive)],
+          : [clientsVisibility(parts.guard, clientsRoles, chiefExecutive)]),
+        ...(supportRoles === undefined ? [] : [supportVisibility(parts.guard)]),
+      ],
     }),
   );
 

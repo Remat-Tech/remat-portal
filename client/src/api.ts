@@ -4881,3 +4881,63 @@ export async function submitCeoReport(id: string): Promise<CeoReportView> {
 export async function downloadCeoReport(id: string, format: ReportFormat): Promise<void> {
   await downloadReport(ceoPath(id, `/${format}`), `report-to-the-ceo.${format}`);
 }
+
+/* ------------------------------------------------------------------- support, #317 */
+
+/** The two roles support grants. */
+export type SupportRole = 'ADMIN' | 'AGENT';
+
+/** Somebody, as the support roles screen names them. */
+export interface SupportPerson {
+  id: string;
+  name: string;
+  jobTitle: string | null;
+}
+
+/** A live support grant. */
+export interface SupportGrant {
+  id: string;
+  role: SupportRole;
+  /** `current` is false where they have left, not started or are suspended. */
+  holder: SupportPerson & { current: boolean };
+  grantedBy: SupportPerson;
+  grantedAt: string;
+}
+
+/** Who holds which support role, and who could. A portal System Administrator's alone. */
+export interface SupportRoles {
+  today: string;
+  /** Admins first, then by surname. */
+  grants: SupportGrant[];
+  /** Everybody at the company today, by surname. */
+  people: SupportPerson[];
+}
+
+/** Which parts of support this person has. The server's answer, from its own policy. */
+export interface SupportViews {
+  /** Who holds which role. A portal System Administrator's. */
+  manageRoles: boolean;
+  /** The incoming queue. An admin's. */
+  incoming: boolean;
+}
+
+export async function supportViews(): Promise<SupportViews> {
+  return request<SupportViews>('GET', '/api/support/me');
+}
+
+/**
+ * The roles screen. Refused with a 403 that says who grants roles to anybody who is not a portal
+ * System Administrator: the server decides, this only asks.
+ */
+export async function supportRoles(): Promise<SupportRoles> {
+  return request<SupportRoles>('GET', '/api/support/roles');
+}
+
+export async function grantSupportRole(employeeId: string, role: SupportRole): Promise<void> {
+  await request<unknown>('POST', '/api/support/roles', { employeeId, role });
+}
+
+/** Ends a grant. It stays on the record as withdrawn, by whoever pressed the button. */
+export async function endSupportRole(grantId: string): Promise<void> {
+  await request<unknown>('DELETE', `/api/support/roles/${encodeURIComponent(grantId)}`);
+}
