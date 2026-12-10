@@ -5,6 +5,7 @@ export function PortalHome({
   me,
   initials,
   clients,
+  support,
   onSignOut,
 }: {
   me: Me;
@@ -14,6 +15,11 @@ export function PortalHome({
    * else, who are never shown it is there (#274, CLI 93). Nobody in a build until it goes live.
    */
   clients: boolean;
+  /**
+   * Whether the support card is drawn. Everybody's once it goes live (Support SRS SUP 62), so
+   * it waits on nothing but that: nobody's in a build until then.
+   */
+  support: boolean;
   onSignOut: () => void;
 }) {
   return (
@@ -60,6 +66,14 @@ export function PortalHome({
               <a className="portal-app" href="#/clients">
                 <ClientsMark />
                 Clients
+              </a>
+            </li>
+          ) : null}
+          {support ? (
+            <li>
+              <a className="portal-app" href="#/support">
+                <SupportMark />
+                Support
               </a>
             </li>
           ) : null}
@@ -114,6 +128,22 @@ function ClientsMark() {
       <rect x="6" y="8" width="28" height="6" rx="3" fill="var(--ink)" />
       <rect x="11" y="17" width="18" height="6" rx="3" fill="var(--ink)" />
       <rect x="16" y="26" width="8" height="6" rx="3" fill="var(--accent)" />
+    </svg>
+  );
+}
+
+/** A ticket, its stub torn at the notch. */
+function SupportMark() {
+  return (
+    <svg className="portal-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <path
+        d="M6 11h20v5a4 4 0 0 0 0 8v5H6v-5a4 4 0 0 0 0-8z"
+        fill="none"
+        stroke="var(--ink)"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <rect x="29" y="11" width="6" height="18" rx="2" fill="var(--accent)" />
     </svg>
   );
 }

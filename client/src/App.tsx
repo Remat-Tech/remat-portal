@@ -39,6 +39,7 @@ import { RequestsPage } from './features/requests/RequestsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { ChangePassword } from './features/session/ChangePassword';
 import { SignIn } from './features/session/SignIn';
+import { SupportPage } from './features/support/SupportPage';
 import { Icon } from './Icon';
 
 /** The application, and the places there are to go. */
@@ -82,9 +83,11 @@ const HR_HUB = { id: 'hr', label: 'HR settings', icon: 'settings' } as const;
 type MainScreen = (typeof MAIN_SCREENS)[number]['id'];
 /**
  * The portal's front page, at `#/`, and the directory, at `#/directory` and
- * `#/directory/<id>`, and clients, at `#/clients`, all outside Rota's shell.
+ * `#/directory/<id>`, clients, at `#/clients`, and support, at `#/support`, all outside Rota's
+ * shell.
  */
-type Screen = 'home' | 'directory' | 'clients' | MainScreen | typeof HR_HUB.id | HrSectionId;
+type Screen =
+  'home' | 'directory' | 'clients' | 'support' | MainScreen | typeof HR_HUB.id | HrSectionId;
 
 const HR_SECTIONS = HR_GROUPS.flatMap((group) => group.sections);
 
@@ -110,6 +113,12 @@ const DEFAULT_SCREEN: Screen = 'home';
  * `/api/me/apps`, are left out of production on the same terms.
  */
 const CLIENTS_OPEN = import.meta.env.DEV;
+
+/**
+ * Support is still being built, on the same terms as clients: it opens under `npm run web` and
+ * nowhere else. In a build there is no card and `#/support` falls back to the portal.
+ */
+const SUPPORT_OPEN = import.meta.env.DEV;
 
 /** Rota's first screen, which the portal's Rota card opens. */
 const ROTA_HOME: Screen = 'balances';
@@ -278,7 +287,9 @@ export function App() {
           ? 'Directory'
           : screen === 'clients'
             ? 'Clients'
-            : 'Rota';
+            : screen === 'support'
+              ? 'Support'
+              : 'Rota';
   }, [screen]);
 
   if (!asked) {
@@ -300,12 +311,17 @@ export function App() {
      server, which does not register it there, never names it either. */
   const clientsTile = CLIENTS_OPEN && apps.includes('clients');
 
-  if (screen === 'home' || (screen === 'clients' && !clientsTile)) {
+  if (
+    screen === 'home' ||
+    (screen === 'clients' && !clientsTile) ||
+    (screen === 'support' && !SUPPORT_OPEN)
+  ) {
     return (
       <PortalHome
         me={me}
         initials={initialsOf(me)}
         clients={clientsTile}
+        support={SUPPORT_OPEN}
         onSignOut={() => {
           void signOut().finally(forget);
         }}
@@ -315,6 +331,10 @@ export function App() {
 
   if (screen === 'clients') {
     return <ClientsPage onSignedOut={ranOut} />;
+  }
+
+  if (screen === 'support') {
+    return <SupportPage />;
   }
 
   if (screen === 'directory') {
@@ -526,6 +546,10 @@ function screenInTheAddress(): Screen {
 
   if (CLIENTS_OPEN && (named === 'clients' || named.startsWith('clients/'))) {
     return 'clients';
+  }
+
+  if (SUPPORT_OPEN && (named === 'support' || named.startsWith('support/'))) {
+    return 'support';
   }
 
   // `#/`, an empty hash and anything unknown all land on the portal.
