@@ -77,6 +77,15 @@ module.exports = {
       to: { path: '^server/src/core/identity/role/' },
     },
     {
+      name: 'support-not-to-roles',
+      comment:
+        "Support asks actor.isSysAdmin and never reads Rota's role codes, as clients. #317. " +
+        'The rest of that rule, which no import shows, is in tests/unit/one-actor.test.ts.',
+      severity: 'error',
+      from: { path: '^server/src/apps/support/' },
+      to: { path: '^server/src/core/identity/role/' },
+    },
+    {
       name: 'clients-poc-moves-only-from-the-poc',
       comment:
         'A deal leaves its POC only by the POC ending, converted or exited, and nothing else in ' +

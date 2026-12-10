@@ -11342,3 +11342,427 @@ button.linkish.file-name {
 .clients-checklist-add .notice {
   flex-basis: 100%;
 }
+
+/* -------------------------------------------------------------------------- support */
+
+/*
+ * Support, drawn as the user's mockups draw it (the user, 10 December 2026): warm panels, a black
+ * pill for what is open, and the brand's two blues run together on the button that does the
+ * thing. Its colours are named here, once, for this app alone; the rest of the portal keeps its
+ * own. #317.
+ */
+.support {
+  --sp-page: var(--brand-white);
+  --sp-panel: #f4f3ee;
+  --sp-panel-line: #e3e1da;
+  --sp-card: var(--brand-white);
+  --sp-card-line: #e4e2dc;
+  --sp-ink: #151412;
+  --sp-ink-soft: #6b6862;
+  /* The pill and the tab that is open: ink filled, page coloured text. */
+  --sp-solid: #151412;
+  --sp-solid-ink: var(--brand-white);
+  --sp-go: linear-gradient(120deg, #0796dd, #0b3d8c);
+  --sp-go-ink: var(--brand-white);
+  --sp-warn: #b3261e;
+
+  min-height: 100vh;
+  background: var(--sp-page);
+  color: var(--sp-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .support {
+    --sp-page: var(--page);
+    --sp-panel: #1b1a17;
+    --sp-panel-line: #2f2d28;
+    --sp-card: #14171d;
+    --sp-card-line: #2a2e36;
+    --sp-ink: #eef0f4;
+    --sp-ink-soft: #a9a6a0;
+    --sp-solid: #eef0f4;
+    --sp-solid-ink: #151412;
+    --sp-warn: #f2b8b5;
+  }
+}
+
+.support :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The bar: the way home, the console open in the middle, who is signed in. */
+.support-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--gap);
+  padding: 1.1rem calc(1.75rem + env(safe-area-inset-right)) 1.1rem
+    calc(1.75rem + env(safe-area-inset-left));
+}
+
+.support-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  justify-self: start;
+  color: var(--sp-ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.support-logo {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.55rem;
+  background: var(--sp-go);
+  color: var(--sp-go-ink);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.support-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.45rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+  font-family: var(--face-figure);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+button.support-pill {
+  cursor: pointer;
+}
+
+.support-pill-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--brand-sky);
+}
+
+.support-pill-caret {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.support-switcher {
+  position: relative;
+}
+
+.support-switcher-list {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  z-index: 20;
+  min-width: 13rem;
+  margin: 0;
+  padding: 0.35rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--sp-card-line);
+  border-radius: var(--radius);
+  background: var(--sp-card);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.support-switcher-list a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-small);
+  color: var(--sp-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* Room for the tick on every row, so the names line up whichever is open. */
+.support-switcher-list a::before {
+  content: '';
+  width: 0.9rem;
+}
+
+.support-switcher-list a[aria-current='page']::before {
+  content: '✓';
+}
+
+.support-switcher-list a:hover {
+  background: var(--sp-panel);
+}
+
+.support-whoami {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  justify-self: end;
+  margin: 0;
+  padding: 0.25rem 0.9rem 0.25rem 0.25rem;
+  border: 1px solid var(--sp-panel-line);
+  border-radius: 999px;
+  background: var(--sp-panel);
+  font-weight: 600;
+}
+
+.support-avatar {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--sp-go);
+  color: var(--sp-go-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* A phone keeps the initials and lets the name go, so the pill keeps the middle. */
+@media (max-width: 40rem) {
+  .support-bar {
+    padding-right: calc(1rem + env(safe-area-inset-right));
+    padding-left: calc(1rem + env(safe-area-inset-left));
+  }
+
+  .support-brand {
+    font-size: 0;
+  }
+
+  .support-whoami {
+    padding-right: 0.25rem;
+  }
+
+  .support-whoami-name {
+    display: none;
+  }
+}
+
+.support-page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0.75rem calc(1.75rem + env(safe-area-inset-right)) 4rem
+    calc(1.75rem + env(safe-area-inset-left));
+}
+
+@media (max-width: 40rem) {
+  .support-page {
+    padding-right: calc(1rem + env(safe-area-inset-right));
+    padding-left: calc(1rem + env(safe-area-inset-left));
+  }
+}
+
+/* The console's tabs: pills, the open one filled. */
+.support-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.support-tabs a {
+  flex: none;
+  padding: 0.45rem 1.05rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 999px;
+  background: var(--sp-card);
+  color: var(--sp-ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.support-tabs a:hover {
+  color: var(--sp-ink);
+}
+
+.support-tabs a[aria-current='page'] {
+  border-color: var(--sp-solid);
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+}
+
+.support-panel {
+  padding: 1.75rem 1.5rem 2rem;
+  border: 1px solid var(--sp-panel-line);
+  border-radius: 1.75rem;
+  background: var(--sp-panel);
+}
+
+@media (max-width: 40rem) {
+  .support-panel {
+    padding: 1.25rem 1rem 1.5rem;
+    border-radius: 1.25rem;
+  }
+}
+
+.support-title {
+  margin: 0 0 1.25rem;
+  font-family: var(--face-display);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.support-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.support-title-row .support-title {
+  margin: 0;
+}
+
+/* The small capitals over a list, as "Unrouted · most urgent and oldest first" is drawn. */
+.support-label {
+  margin: 0 0 0.6rem;
+  color: var(--sp-ink-soft);
+  font-family: var(--face-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.support-group + .support-group {
+  margin-top: 1.75rem;
+}
+
+.support-soft {
+  color: var(--sp-ink-soft);
+}
+
+.support-gone {
+  color: var(--sp-warn);
+  font-weight: 500;
+}
+
+.support-empty {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: var(--radius);
+  background: var(--sp-card);
+  color: var(--sp-ink-soft);
+}
+
+.support-rows {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.8rem 1rem 0.8rem 1.25rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: var(--radius);
+  background: var(--sp-card);
+}
+
+.support-row .notice {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.support-row-when {
+  margin: 0;
+  color: var(--sp-ink-soft);
+  font-size: 0.875rem;
+}
+
+.support-row-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 46rem) {
+  .support-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .support-row-end {
+    justify-content: flex-start;
+  }
+}
+
+/* The buttons: outlined by default, filled with ink for the one to be sure of, the blues for the
+   one that does the thing. */
+.support-button {
+  padding: 0.5rem 1.1rem;
+  border: 1.5px solid var(--sp-ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sp-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.support-button.is-ink {
+  border-color: var(--sp-solid);
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+}
+
+.support-button.is-go {
+  padding: 0.6rem 1.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--sp-go);
+  color: var(--sp-go-ink);
+}
+
+.support-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.support-grant {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.support-grant label:first-child {
+  flex: 1 1 16rem;
+}
+
+.support-grant select {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.support-group > .notice {
+  margin-top: 0.75rem;
+}

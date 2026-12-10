@@ -176,6 +176,20 @@ describe('an actor is derived, never accepted', () => {
 
     expect(reading.map(({ file }) => file)).toEqual([]);
   });
+
+  /**
+   * Nor in support. #317, Support SRS open item 1: a portal System Administrator grants its
+   * roles.
+   */
+  it("and nothing in support reads Rota's roles", () => {
+    const reading = sources.filter(
+      ({ file, code }) =>
+        file.startsWith('apps/support/') &&
+        /\.roles\b|\bholdsAny\b|\bRoleCode\b|\b(HR_OFFICER|HR_ADMIN|SYS_ADMIN)\b/.test(code),
+    );
+
+    expect(reading.map(({ file }) => file)).toEqual([]);
+  });
 });
 
 describe('a System Administrator is one by the portal session', () => {

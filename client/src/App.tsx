@@ -150,7 +150,8 @@ export function App() {
   /** The server's answer, not this page's. Empty until it has answered. */
   const [sections, setSections] = useState<string[]>([]);
   /**
-   * The apps that are only some people's which this person may see: `clients`, or nothing.
+   * The apps registered with the portal home which this person may see: `clients` for some
+   * people, and `support`, which is everybody's (#317).
    * The server's answer, from each app's own policy (#274). Empty until it has answered, so a
    * tile that is not theirs is never drawn and then taken away.
    */
@@ -310,18 +311,21 @@ export function App() {
      everybody else, its address included. In a build it is nobody's until it goes live, and the
      server, which does not register it there, never names it either. */
   const clientsTile = CLIENTS_OPEN && apps.includes('clients');
+  /* #317. Support is everybody's, and the server says so through the same list (Support TDD
+     12.2), so the page draws it on the server's word rather than its own. */
+  const supportTile = SUPPORT_OPEN && apps.includes('support');
 
   if (
     screen === 'home' ||
     (screen === 'clients' && !clientsTile) ||
-    (screen === 'support' && !SUPPORT_OPEN)
+    (screen === 'support' && !supportTile)
   ) {
     return (
       <PortalHome
         me={me}
         initials={initialsOf(me)}
         clients={clientsTile}
-        support={SUPPORT_OPEN}
+        support={supportTile}
         onSignOut={() => {
           void signOut().finally(forget);
         }}
@@ -334,7 +338,7 @@ export function App() {
   }
 
   if (screen === 'support') {
-    return <SupportPage />;
+    return <SupportPage me={me} initials={initialsOf(me)} onSignedOut={ranOut} />;
   }
 
   if (screen === 'directory') {

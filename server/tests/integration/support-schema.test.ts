@@ -660,16 +660,42 @@ describe('a role', () => {
 });
 
 describe('what the migrations put there', () => {
-  it('is the four priorities, most urgent first, each with its meaning', async () => {
+  it('is the four priorities, most urgent first, each with its meaning in the mockup’s words', async () => {
     const { rows } = await admin.query(
-      'SELECT code, label, rank, meaning IS NOT NULL AS explained FROM support_priority ORDER BY rank',
+      'SELECT code, label, rank, meaning FROM support_priority ORDER BY rank',
     );
 
     expect(rows).toEqual([
-      { code: 'CRITICAL', label: 'Critical', rank: 1, explained: true },
-      { code: 'HIGH', label: 'High', rank: 2, explained: true },
-      { code: 'MEDIUM', label: 'Medium', rank: 3, explained: true },
-      { code: 'LOW', label: 'Low', rank: 4, explained: true },
+      {
+        code: 'CRITICAL',
+        label: 'Critical',
+        rank: 1,
+        meaning:
+          "I can't work at all, or many people or a client are affected, and there is no way " +
+          'round it.',
+      },
+      {
+        code: 'HIGH',
+        label: 'High',
+        rank: 2,
+        meaning: "I can't do an important part of my job, and there is no way round it.",
+      },
+      {
+        code: 'MEDIUM',
+        label: 'Medium',
+        rank: 3,
+        meaning:
+          'Something is not working and it slows my work down, but I can carry on, more slowly ' +
+          'or another way.',
+      },
+      {
+        code: 'LOW',
+        label: 'Low',
+        rank: 4,
+        meaning:
+          'An inconvenience, a question, a small fault, or something that would be nice to have. ' +
+          'I can still work normally.',
+      },
     ]);
   });
 
@@ -679,7 +705,7 @@ describe('what the migrations put there', () => {
     expect(rows.map((row) => row.name)).toEqual([
       'Hardware',
       'Software',
-      'Network',
+      'Network / VPN',
       'Access',
       'Other',
     ]);

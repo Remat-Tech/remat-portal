@@ -1,26 +1,137 @@
-import { Icon } from '../../Icon';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { isNotSignedIn, type Me, type SupportViews, supportViews } from '../../api';
+import { Notice, type Problem, problemFrom } from '../../problem';
+import { AdminConsole } from './AdminConsole';
+import { type Console, SupportBar } from './SupportBar';
+
+/** What Support is showing. */
+export type SupportView = 'mine' | 'incoming' | 'roles';
 
 /**
- * Where the portal's Support card lands while support is being built.
+ * Support, the portal's requests to IT. #317, drawn from the user's mockups.
  *
- * Reached only under `npm run web` (see `SUPPORT_OPEN` in App.tsx); a build draws no card and
- * sends `#/support` back to the portal. My requests, the queues and the request page replace
- * this page (Support TDD 16, stage 1).
+ * Reached only under `npm run web` while it is being built (see `SUPPORT_OPEN` in App.tsx); a build
+ * has no card and sends `#/support` back to the portal.
+ *
+ * Two consoles so far, each picked from the pill in the middle of the bar by whoever has more
+ * than one: My requests at `#/support/mine`, everybody's, and the Admin Console, whose Incoming
+ * tab is at `#/support/incoming` (an admin's) and whose Roles tab is at `#/support/roles` (a portal
+ * System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
+ * else (the user, 10 December 2026). Which are drawn is the server's answer, from
+ * `/api/support/me`, read on every load: an admin granted a minute ago has Incoming on their next.
  */
-export function SupportPage() {
+export function SupportPage({
+  me,
+  initials,
+  onSignedOut,
+}: {
+  me: Me;
+  initials: string;
+  onSignedOut: () => void;
+}) {
+  const asked = useSupportAddress();
+
+  /* Undefined until the server has answered. */
+  const [views, setViews] = useState<SupportViews | undefined>(undefined);
+  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(() => {
+    setLoading(true);
+
+    supportViews()
+      .then((found) => {
+        setViews(found);
+        setProblem(undefined);
+      })
+      .catch((error: unknown) => {
+        if (isNotSignedIn(error)) {
+          onSignedOut();
+          return;
+        }
+        setProblem(problemFrom(error));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [onSignedOut]);
+
+  useEffect(load, [load]);
+
+  /* For anybody without it, a view's address is the one they open on: it says nothing about a
+     screen they cannot have, not even that it exists. */
+  const showing: SupportView =
+    asked === 'mine' ||
+    (asked === 'incoming' && views?.incoming === true) ||
+    (asked === 'roles' && views?.manageRoles === true)
+      ? asked
+      : views?.incoming === true
+        ? 'incoming'
+        : 'mine';
+
+  const consoles: Console[] = [
+    { id: 'requests', name: 'My requests', label: 'Support', href: '#/support/mine' },
+  ];
+  if (views?.incoming === true || views?.manageRoles === true) {
+    consoles.unshift({
+      id: 'admin',
+      name: 'Admin console',
+      label: 'Admin console',
+      href: views.incoming ? '#/support/incoming' : '#/support/roles',
+    });
+  }
+
   return (
-    <div className="portal">
-      <main className="portal-page">
-        <header className="directory-head">
-          <a className="back" href="#/" aria-label="Back to Remat Portal">
-            <Icon name="back" />
-          </a>
+    <div className="support">
+      <SupportBar
+        name={`${me.firstName} ${me.lastName}`}
+        initials={initials}
+        consoles={consoles}
+        here={showing === 'mine' ? 'requests' : 'admin'}
+      />
 
-          <h1>Support</h1>
-        </header>
+      <main className="support-page">
+        {problem === undefined ? null : (
+          <Notice problem={problem} retrying={loading} onRetry={load} />
+        )}
 
-        <p>Support is being built. Your requests will open here.</p>
+        {/* Blank while the server is still answering, so My requests does not flash in front of
+            the console an admin opens on. */}
+        {views === undefined ? null : showing === 'mine' ? (
+          <MyRequests />
+        ) : (
+          <AdminConsole views={views} showing={showing} onSignedOut={onSignedOut} />
+        )}
       </main>
     </div>
   );
+}
+
+/** Where My requests will be (#321). */
+function MyRequests() {
+  return (
+    <section className="support-panel">
+      <h1 className="support-title">My requests</h1>
+      <p className="support-empty">Support is being built. Your requests will open here.</p>
+    </section>
+  );
+}
+
+/** The view the address asks for: what follows `#/support/`, empty for `#/support` itself. */
+function useSupportAddress(): string {
+  return useSyncExternalStore(subscribe, supportPathInTheAddress, () => '');
+}
+
+function subscribe(changed: () => void): () => void {
+  window.addEventListener('hashchange', changed);
+
+  return () => {
+    window.removeEventListener('hashchange', changed);
+  };
+}
+
+function supportPathInTheAddress(): string {
+  const path = window.location.hash.replace(/^#\/?/, '').split('?')[0] ?? '';
+
+  return path.replace(/^support\/?/, '').split('/')[0] ?? '';
 }
