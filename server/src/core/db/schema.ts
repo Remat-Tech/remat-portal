@@ -1117,6 +1117,160 @@ export interface ClientsTickTable {
   ticked_at: ColumnType<Date, never, never>;
 }
 
+/**
+ * A support grant: admin or agent. #316, Support TDD 4.5. Granted once and ended once; lms_app
+ * may update the three `ended_` columns and nothing else.
+ */
+export interface SupportRoleTable {
+  id: Generated<string>;
+  employee_id: ColumnType<string, string, never>;
+  role: ColumnType<string, string, never>;
+  granted_by: ColumnType<string, string, never>;
+  granted_at: ColumnType<Date, never, never>;
+  ended_at: ColumnType<Date | null, never, Date>;
+  ended_by: ColumnType<string | null, never, string | null>;
+  ended_reason: ColumnType<string | null, never, string>;
+}
+
+/** An agent marked available or away. #316, Support TDD 4.5, SRS SUP 55. Written once. */
+export interface SupportAvailabilityTable {
+  id: Generated<string>;
+  agent_id: ColumnType<string, string, never>;
+  available: ColumnType<boolean, boolean, never>;
+  set_by: ColumnType<string, string, never>;
+  set_at: ColumnType<Date, never, never>;
+}
+
+/** Support's one settings row, which the migration writes. #316, Support TDD 4.1, SUP 52. */
+export interface SupportSettingsTable {
+  id: ColumnType<number, never, never>;
+  reopen_window_hours: ColumnType<number, never, number>;
+  unrouted_reminder_minutes: ColumnType<number, never, number>;
+  employee_may_suggest_priority: ColumnType<boolean, never, boolean>;
+  backup_admin_id: ColumnType<string | null, never, string | null>;
+  updated_by: ColumnType<string | null, never, string | null>;
+  updated_at: ColumnType<Date, never, never>;
+}
+
+/** What a request is about. #316, Support TDD 4.1, SUP 50. Retired, never deleted. */
+export interface SupportRequestTypeTable {
+  id: Generated<string>;
+  name: string;
+  description: Nullable<string>;
+  sort: Generated<number>;
+  retired_at: Nullable<Date>;
+}
+
+/** Low, Medium, High or Critical. #316, Support TDD 4.1, SUP 51. Their codes and order fixed. */
+export interface SupportPriorityTable {
+  code: ColumnType<string, string, never>;
+  label: string;
+  meaning: string;
+  /** 1 is the most urgent. */
+  rank: ColumnType<number, number, never>;
+  retired_at: Nullable<Date>;
+}
+
+/**
+ * A request. #316, Support TDD 4.2. Its number, version and updated_at are the database's;
+ * what the requester wrote is never changed, and it is never deleted.
+ */
+export interface SupportTicketTable {
+  id: Generated<string>;
+  /** SUP-2026-000123, given by a trigger. */
+  number: ColumnType<string, never, never>;
+  requester_id: ColumnType<string, string, never>;
+  requester_department: ColumnType<string | null, string | null | undefined, never>;
+  request_type_id: string;
+  title: ColumnType<string, string, never>;
+  description: ColumnType<string, string, never>;
+  priority_suggested: ColumnType<string | null, string | null | undefined, never>;
+  /** Low until the admin confirms one. */
+  priority: Generated<string>;
+  priority_confirmed: Generated<boolean>;
+  status: ColumnType<string, never, string>;
+  assigned_agent_id: ColumnType<string | null, never, string | null>;
+  returned: ColumnType<boolean, never, boolean>;
+  on_hold_reason: ColumnType<string | null, never, string | null>;
+  resolution: ColumnType<string | null, never, string | null>;
+  resolved_by: ColumnType<string | null, never, string | null>;
+  resolved_as: ColumnType<string | null, never, string | null>;
+  resolved_at: ColumnType<Date | null, never, Date | null>;
+  closed_at: ColumnType<Date | null, never, Date | null>;
+  closed_by_kind: ColumnType<string | null, never, string | null>;
+  duplicate_of: ColumnType<string | null, never, string | null>;
+  reopen_count: ColumnType<number, never, number>;
+  /** Bumped by a trigger on every change. */
+  version: ColumnType<number, never, never>;
+  created_at: ColumnType<Date, never, never>;
+  updated_at: ColumnType<Date, never, never>;
+}
+
+/** One move of a request, or its raising. #316, Support TDD 4.3. Written once (SUP 21). */
+export interface SupportStatusChangeTable {
+  id: Generated<string>;
+  ticket_id: ColumnType<string, string, never>;
+  /** Null on the row that raises it. */
+  from_status: ColumnType<string | null, string | null, never>;
+  to_status: ColumnType<string, string, never>;
+  note: ColumnType<string | null, string | null | undefined, never>;
+  /** Null when the system closed it. */
+  changed_by: ColumnType<string | null, string | null, never>;
+  changed_as: ColumnType<string, string, never>;
+  changed_at: ColumnType<Date, never, never>;
+}
+
+/**
+ * Routed, reassigned, returned or asked for escalation. #316, Support TDD 4.3. Written once,
+ * except that an escalation request is marked handled, once.
+ */
+export interface SupportRoutingEventTable {
+  id: Generated<string>;
+  ticket_id: ColumnType<string, string, never>;
+  kind: ColumnType<string, string, never>;
+  from_agent_id: ColumnType<string | null, string | null | undefined, never>;
+  to_agent_id: ColumnType<string | null, string | null | undefined, never>;
+  suggested_agent_id: ColumnType<string | null, string | null | undefined, never>;
+  priority_set: ColumnType<string | null, string | null | undefined, never>;
+  reason: ColumnType<string | null, string | null | undefined, never>;
+  handled_at: ColumnType<Date | null, never, Date>;
+  by_id: ColumnType<string, string, never>;
+  at: ColumnType<Date, never, never>;
+}
+
+/** A reply or an internal note. #316, Support TDD 4.4. Written once (SUP 71). */
+export interface SupportMessageTable {
+  id: Generated<string>;
+  ticket_id: ColumnType<string, string, never>;
+  author_id: ColumnType<string, string, never>;
+  author_as: ColumnType<string, string, never>;
+  visibility: ColumnType<string, string | undefined, never>;
+  body: ColumnType<string | null, string | null | undefined, never>;
+  template_id: ColumnType<string | null, string | null | undefined, never>;
+  created_at: ColumnType<Date, never, never>;
+}
+
+/** A file on a request or on one message. #316, Support TDD 4.4. Written once. */
+export interface SupportAttachmentTable {
+  id: Generated<string>;
+  ticket_id: ColumnType<string | null, string | null | undefined, never>;
+  message_id: ColumnType<string | null, string | null | undefined, never>;
+  original_filename: ColumnType<string, string, never>;
+  storage_key: ColumnType<string, string, never>;
+  content_type: ColumnType<string, string, never>;
+  size_bytes: ColumnType<string, number, never>;
+  checksum_sha256: ColumnType<string, string, never>;
+  uploaded_by: ColumnType<string, string, never>;
+  uploaded_at: ColumnType<Date, never, never>;
+}
+
+/** How far somebody has read a request's conversation. #316, Support TDD 4.4, SUP 42. */
+export interface SupportReadTable {
+  ticket_id: ColumnType<string, string, never>;
+  reader_id: ColumnType<string, string, never>;
+  last_message_id: ColumnType<string, string | undefined, string>;
+}
+
 /** A column that may be null, and is left null when an insert leaves it out. */
 type Nullable<Read, Write = Read> = ColumnType<Read | null, Write | null | undefined, Write | null>;
 
@@ -1174,6 +1328,18 @@ export interface Database {
   clients_product_line: ClientsProductLineTable;
   /** #274. */
   clients_role: ClientsRoleTable;
+  /** #316. */
+  support_role: SupportRoleTable;
+  support_availability: SupportAvailabilityTable;
+  support_settings: SupportSettingsTable;
+  support_request_type: SupportRequestTypeTable;
+  support_priority: SupportPriorityTable;
+  support_ticket: SupportTicketTable;
+  support_status_change: SupportStatusChangeTable;
+  support_routing_event: SupportRoutingEventTable;
+  support_message: SupportMessageTable;
+  support_attachment: SupportAttachmentTable;
+  support_read: SupportReadTable;
   /** FR 49. */
   approval_delegation: ApprovalDelegationTable;
   /** NFR SEC 04. */

@@ -67,6 +67,8 @@ const SEEDED_TABLES = [
   'organisation_setting',
   // FR 61. Back to the original wording.
   'notification_template',
+  // #316. Points at an employee too; put back at its defaults by restoreReferenceData().
+  'support_settings',
 ];
 
 /**
@@ -132,6 +134,9 @@ async function restoreReferenceData(db) {
   await db.query('SELECT ensure_statutory_entitlement_rules()');
   await db.query('SELECT ensure_unpaid_entitlement_rules()');
   await db.query('SELECT ensure_carryover_expiry_rules()');
+  /* Support's one settings row, which the migration writes and the truncate took (#316). Its
+     defaults are the table's, so nothing here knows what the reopen window is. */
+  await db.query('INSERT INTO support_settings DEFAULT VALUES ON CONFLICT DO NOTHING');
 }
 
 /**
