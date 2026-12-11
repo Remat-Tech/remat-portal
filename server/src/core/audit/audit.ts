@@ -61,6 +61,10 @@ export const AUDITED_ENTITIES = [
   'clients_meeting_report',
   /** #292. A CEO report drafted, changed and submitted, and to whom. */
   'clients_ceo_report',
+  /** #318. Support SUP 72: the lists the request form is built from, and its settings. */
+  'support_request_type',
+  'support_priority',
+  'support_settings',
 ] as const;
 
 export type AuditedEntity = (typeof AUDITED_ENTITIES)[number];
@@ -99,6 +103,9 @@ export const AUDITED_ENTITY_LABELS: Readonly<Record<AuditedEntity, string>> = {
   clients_checklist_item: 'Checklist item',
   clients_meeting_report: 'Meeting report',
   clients_ceo_report: 'CEO report',
+  support_request_type: 'Support request type',
+  support_priority: 'Support priority',
+  support_settings: 'Support settings',
 };
 
 /**

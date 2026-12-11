@@ -4919,6 +4919,8 @@ export interface SupportViews {
   manageRoles: boolean;
   /** The incoming queue. An admin's. */
   incoming: boolean;
+  /** The Settings tab: request types, priorities and their settings. An admin's. #318. */
+  setUp: boolean;
 }
 
 export async function supportViews(): Promise<SupportViews> {
@@ -4940,4 +4942,80 @@ export async function grantSupportRole(employeeId: string, role: SupportRole): P
 /** Ends a grant. It stays on the record as withdrawn, by whoever pressed the button. */
 export async function endSupportRole(grantId: string): Promise<void> {
   await request<unknown>('DELETE', `/api/support/roles/${encodeURIComponent(grantId)}`);
+}
+
+/* ---------------------------------------------------- support settings, #318 */
+
+/** What a request is about, as the Settings tab lists it. */
+export interface SupportRequestType {
+  id: string;
+  name: string;
+  /** Its place on the form, lowest first. */
+  sort: number;
+  /** When it stopped being offered, or null while it is. */
+  retiredAt: string | null;
+}
+
+/** Low, Medium, High or Critical, and what each means. */
+export interface SupportPriority {
+  code: string;
+  label: string;
+  meaning: string;
+  rank: number;
+}
+
+/** The Settings tab. Every change answers with the whole of it, as the server now holds it. */
+export interface SupportSetup {
+  /** Those offered, in the form's order, then the retired ones. */
+  types: SupportRequestType[];
+  /** Most urgent first. */
+  priorities: SupportPriority[];
+  employeesMaySuggestPriority: boolean;
+}
+
+/** The longest meaning a priority may have, as the server holds it to. */
+export const SUPPORT_MEANING_LENGTH = 160;
+
+export async function supportSetup(): Promise<SupportSetup> {
+  return request<SupportSetup>('GET', '/api/support/setup');
+}
+
+export async function addSupportType(name: string): Promise<void> {
+  await request<unknown>('POST', '/api/support/setup/types', { name });
+}
+
+function supportTypePath(id: string, then = ''): string {
+  return `/api/support/setup/types/${encodeURIComponent(id)}${then}`;
+}
+
+export async function renameSupportType(id: string, name: string): Promise<SupportSetup> {
+  return request<SupportSetup>('PATCH', supportTypePath(id), { name });
+}
+
+export async function moveSupportType(id: string, direction: 'up' | 'down'): Promise<SupportSetup> {
+  return request<SupportSetup>('POST', supportTypePath(id, '/move'), { direction });
+}
+
+export async function retireSupportType(id: string): Promise<SupportSetup> {
+  return request<SupportSetup>('POST', supportTypePath(id, '/retire'));
+}
+
+export async function restoreSupportType(id: string): Promise<SupportSetup> {
+  return request<SupportSetup>('POST', supportTypePath(id, '/restore'));
+}
+
+export async function rewordSupportPriority(code: string, meaning: string): Promise<SupportSetup> {
+  return request<SupportSetup>(
+    'PATCH',
+    `/api/support/setup/priorities/${encodeURIComponent(code)}`,
+    { meaning },
+  );
+}
+
+export async function changeSupportSettings(
+  employeesMaySuggestPriority: boolean,
+): Promise<SupportSetup> {
+  return request<SupportSetup>('PATCH', '/api/support/setup/settings', {
+    employeesMaySuggestPriority,
+  });
 }

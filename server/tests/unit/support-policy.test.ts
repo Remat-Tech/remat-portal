@@ -8,7 +8,8 @@ import { supportVisibility } from '../../src/apps/support/visibility.js';
 import { recordingDenials } from '../support/recording-denials.js';
 
 /**
- * Who may do what in support so far. #317, Support TDD 12, SRS SUP 62, SUP 63.
+ * Who may do what in support so far. #317, #318, Support TDD 12, SRS SUP 50 to SUP 52, SUP 62,
+ * SUP 63.
  *
  * Over every combination of support roles held, with and without System Administrator, and the
  * system itself.
@@ -70,5 +71,23 @@ describe('the roles screen', () => {
 describe('the incoming queue', () => {
   it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
     expect(supportPolicy.workIncoming(actor, { holds }).allowed).toBe(holds.includes('ADMIN'));
+  });
+});
+
+describe('the Settings tab', () => {
+  it.each(CASES)('is for $label only as an admin (#318)', ({ actor, holds }) => {
+    expect(supportPolicy.setUp(actor, { holds }).allowed).toBe(holds.includes('ADMIN'));
+    expect(supportPolicy.setUp(actor, { holds }, '3').allowed).toBe(holds.includes('ADMIN'));
+  });
+
+  it('tells anybody refused, a System Administrator included, who keeps the lists', () => {
+    const decision = supportPolicy.setUp(
+      signedInAs('7', { roles: ['EMPLOYEE', 'SYS_ADMIN'], isManager: false }),
+      { holds: ['AGENT'] },
+    );
+
+    expect(decision.told).toBe(
+      'Request types, priorities and their settings are kept by a support admin. Ask one of them.',
+    );
   });
 });

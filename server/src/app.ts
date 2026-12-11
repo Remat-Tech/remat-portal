@@ -82,6 +82,8 @@ import type { ClientsRoleRepository } from './apps/clients/role.db.js';
 import type { SupportRoleRepository } from './apps/support/role.db.js';
 import { RoleService as SupportRoleService } from './apps/support/role.service.js';
 import { supportRoutes } from './apps/support/routes.js';
+import type { SupportSetupRepository } from './apps/support/setup.db.js';
+import { SetupService as SupportSetupService } from './apps/support/setup.service.js';
 import { supportVisibility } from './apps/support/visibility.js';
 import type { ClientsClientRepository } from './apps/clients/client.db.js';
 import { ClientService } from './apps/clients/client.service.js';
@@ -253,6 +255,8 @@ export interface Application {
    * Mounted outside production only, while support is being built.
    */
   supportRoles?: SupportRoleRepository;
+  /** #318. Request types, priorities and their settings, kept by a support admin. */
+  supportSetup?: SupportSetupRepository;
   /** #293. Product lines and products. Optional, so a test app without them has no setup routes. */
   clientsProducts?: ClientsProductRepository;
   /** #276. Clients themselves. Optional, so a test app without them has no client routes. */
@@ -812,6 +816,10 @@ export function buildApp(parts: Application): Express {
       supportRoutes({
         grants: supportRoles,
         roles: new SupportRoleService(parts.guard, supportRoles, parts.employees),
+        setup:
+          parts.supportSetup === undefined
+            ? undefined
+            : new SupportSetupService(parts.guard, supportRoles, parts.supportSetup),
       }),
     );
   }

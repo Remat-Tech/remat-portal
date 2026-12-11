@@ -11386,6 +11386,18 @@ button.linkish.file-name {
   }
 }
 
+/* Below Support's own page, where a tip waiting to be shown makes the page longer than it, the
+   page goes on in Support's colour rather than the portal's. */
+body:has(.support) {
+  background: var(--brand-white);
+}
+
+@media (prefers-color-scheme: dark) {
+  body:has(.support) {
+    background: var(--page);
+  }
+}
+
 .support :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -11765,4 +11777,173 @@ button.support-pill {
 
 .support-group > .notice {
   margin-top: 0.75rem;
+}
+
+/* The Settings tab. #318. */
+.support-label-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.support-label-row .support-label {
+  margin: 0;
+}
+
+.support-input {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+textarea.support-input {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.support-type,
+.support-priority {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.support-type.is-retired .support-row-who strong {
+  color: var(--sp-ink-soft);
+  font-weight: 500;
+}
+
+.support-tag {
+  margin-left: 0.6rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 999px;
+  background: var(--sp-panel);
+  color: var(--sp-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.support-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 50%;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.support-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.support-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.support-inline-form .support-input {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.support-add {
+  margin-top: 0.9rem;
+}
+
+.support-field-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--sp-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.support-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.support-add-row .support-input {
+  flex: 1 1 16rem;
+  width: auto;
+}
+
+/* A priority: its name, what it means, and the way to change that. */
+.support-priority {
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+}
+
+.support-priority-meaning {
+  margin: 0;
+  color: var(--sp-ink-soft);
+}
+
+.support-meaning-form {
+  display: grid;
+  gap: 0.5rem;
+  grid-column: 2 / -1;
+}
+
+.support-meaning-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.support-count {
+  margin-right: auto;
+  font-family: var(--face-figure);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 46rem) {
+  .support-type,
+  .support-priority {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .support-meaning-form {
+    grid-column: 1;
+  }
+}
+
+.support-setting {
+  grid-template-columns: auto auto;
+  justify-content: start;
+}
+
+/* The portal draws every label as a column, its words over its box; a checkbox sits beside. */
+.support-check {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--sp-ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.support-check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--sp-solid);
 }

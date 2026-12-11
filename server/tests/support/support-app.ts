@@ -11,12 +11,14 @@ import { portalRoutes } from '../../src/core/portal/routes.js';
 import { SupportRoleRepository } from '../../src/apps/support/role.db.js';
 import { RoleService } from '../../src/apps/support/role.service.js';
 import { supportRoutes } from '../../src/apps/support/routes.js';
+import { SupportSetupRepository } from '../../src/apps/support/setup.db.js';
+import { SetupService } from '../../src/apps/support/setup.service.js';
 import { supportVisibility } from '../../src/apps/support/visibility.js';
 import type { RecordingDenialLog } from './recording-denials.js';
 
 /**
  * Support over HTTP, for an integration test: its routes, the portal home's `/api/me/apps`, and
- * the catch-all for an address with nothing at it, all as app.ts mounts them. #317.
+ * the catch-all for an address with nothing at it, all as app.ts mounts them. #317, #318.
  *
  * In front, a stand in for `identify` that builds the actor exactly as signing in does: the test
  * names who is asking in `x-test-employee`, and `x-test-sysadmin: yes` makes them a portal
@@ -58,7 +60,11 @@ export async function startSupportApp(
 
   app.use(
     '/api',
-    supportRoutes({ grants, roles: new RoleService(guard, grants, new EmployeeRepository(db)) }),
+    supportRoutes({
+      grants,
+      roles: new RoleService(guard, grants, new EmployeeRepository(db)),
+      setup: new SetupService(guard, grants, new SupportSetupRepository(db)),
+    }),
   );
   app.use('/api', portalRoutes({ apps: [supportVisibility(guard)] }));
   app.use('/api', (_request: Request, response: Response) => {
