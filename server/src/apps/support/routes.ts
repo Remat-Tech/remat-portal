@@ -14,15 +14,18 @@ import { accessOf, viewsOf } from './access.js';
 import type { Grant } from './role.js';
 import type { SupportRoleRepository } from './role.db.js';
 import type { RoleService, RolesScreen } from './role.service.js';
+import type { SetupService } from './setup.service.js';
 
 export interface SupportRoutes {
   /** Who holds what, read for `/support/me`. */
   grants: Pick<SupportRoleRepository, 'rolesOf'>;
   /** The roles screen. A portal System Administrator's. */
   roles: RoleService;
+  /** #318. Request types, priorities and their settings. An admin's. */
+  setup?: SetupService;
 }
 
-export function supportRoutes({ grants, roles }: SupportRoutes): Router {
+export function supportRoutes({ grants, roles, setup }: SupportRoutes): Router {
   const routes = Router();
 
   /** Which parts of support this person has, so the screen draws only those. */
@@ -69,7 +72,79 @@ export function supportRoutes({ grants, roles }: SupportRoutes): Router {
     },
   );
 
+  if (setup !== undefined) {
+    setupRoutes(routes, setup);
+  }
+
   return routes;
+}
+
+/**
+ * Request types, priorities and whether employees may suggest one, under `/support/setup` (TDD
+ * 11). #318. Each changing route answers with the whole tab, so the screen redraws from what the
+ * server now holds.
+ */
+function setupRoutes(routes: Router, setup: SetupService): void {
+  routes.get(
+    '/support/setup',
+    answer((_request, response) => setup.setup(actorOf(response))),
+  );
+
+  routes.post(
+    '/support/setup/types',
+    answer((request, response) => setup.addType(actorOf(response), request.body), 201),
+  );
+
+  routes.patch(
+    '/support/setup/types/:id',
+    answer((request, response) =>
+      setup.renameType(actorOf(response), paramOf(request, 'id'), request.body),
+    ),
+  );
+
+  routes.post(
+    '/support/setup/types/:id/move',
+    answer((request, response) =>
+      setup.moveType(actorOf(response), paramOf(request, 'id'), request.body),
+    ),
+  );
+
+  routes.post(
+    '/support/setup/types/:id/retire',
+    answer((request, response) => setup.retireType(actorOf(response), paramOf(request, 'id'))),
+  );
+
+  routes.post(
+    '/support/setup/types/:id/restore',
+    answer((request, response) => setup.restoreType(actorOf(response), paramOf(request, 'id'))),
+  );
+
+  routes.patch(
+    '/support/setup/priorities/:code',
+    answer((request, response) =>
+      setup.rewordPriority(actorOf(response), paramOf(request, 'code'), request.body),
+    ),
+  );
+
+  routes.patch(
+    '/support/setup/settings',
+    answer((request, response) => setup.changeSettings(actorOf(response), request.body)),
+  );
+}
+
+/** Answers with the result, as JSON. */
+function answer(work: (request: Request, response: Response) => Promise<unknown>, status = 200) {
+  return (request: Request, response: Response, next: NextFunction) => {
+    void work(request, response)
+      .then((result) => {
+        response.status(status).json(result);
+      })
+      .catch(next);
+  };
+}
+
+function paramOf(request: Request, name: string): string {
+  return String(request.params[name]);
 }
 
 function screenAsJson(screen: RolesScreen): unknown {

@@ -17,6 +17,7 @@ import { CoverRepository } from './apps/leave/cover/cover.db.js';
 import { PhotoRepository } from './apps/directory/photo.db.js';
 import { ClientsRoleRepository } from './apps/clients/role.db.js';
 import { SupportRoleRepository } from './apps/support/role.db.js';
+import { SupportSetupRepository } from './apps/support/setup.db.js';
 import { ClientsClientRepository } from './apps/clients/client.db.js';
 import { ClientsContactRepository } from './apps/clients/contact.db.js';
 import { ClientsProductInUseRepository } from './apps/clients/product-in-use.db.js';
@@ -392,6 +393,8 @@ const app = buildApp({
   clientsRoles,
   /** #317. Who holds a support role. Its routes are mounted outside production only. */
   supportRoles: new SupportRoleRepository(db),
+  /** #318. Request types, priorities and their settings. */
+  supportSetup: new SupportSetupRepository(db),
   /** #293. */
   clientsProducts: new ClientsProductRepository(db),
   /** #276. */

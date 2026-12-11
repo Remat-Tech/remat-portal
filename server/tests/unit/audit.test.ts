@@ -131,6 +131,11 @@ describe('the entities an entry can be about', () => {
       'clients_meeting_report',
       /* #292. What a BD manager told the CEO, and when it was submitted, and to whom. */
       'clients_ceo_report',
+      /* #318. Retiring or renaming a type, or rewording a priority, changes what every request
+         form after it offers, and the rows say only what they are today. */
+      'support_request_type',
+      'support_priority',
+      'support_settings',
     ]);
   });
 });

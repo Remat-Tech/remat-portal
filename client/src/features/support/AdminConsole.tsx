@@ -1,13 +1,14 @@
 import type { SupportViews } from '../../api';
 import { RolesView } from './RolesView';
+import { SettingsView } from './SettingsView';
 import type { SupportView } from './SupportPage';
 
 /**
  * The Admin Console, from the user's mockups: a row of tabs over the panel that holds the one
  * open. #317.
  *
- * Only the tabs that work are drawn (the user, 10 December 2026): Incoming for an admin, and Roles
- * at the end of the row for a portal System Administrator, who sees only that one if they are not
+ * Only the tabs that work are drawn (the user, 10 December 2026): Incoming and Settings (#318) for
+ * an admin, and Roles at the end of the row for a portal System Administrator, who sees only that one if they are not
  * an admin too. The mockups' other tabs come with their own issues.
  */
 export function AdminConsole({
@@ -27,6 +28,11 @@ export function AdminConsole({
             Incoming
           </a>
         ) : null}
+        {views.setUp ? (
+          <a href="#/support/settings" aria-current={showing === 'settings' ? 'page' : undefined}>
+            Settings
+          </a>
+        ) : null}
         {views.manageRoles ? (
           <a href="#/support/roles" aria-current={showing === 'roles' ? 'page' : undefined}>
             Roles
@@ -35,7 +41,13 @@ export function AdminConsole({
       </nav>
 
       <section className="support-panel">
-        {showing === 'roles' ? <RolesView onSignedOut={onSignedOut} /> : <Incoming />}
+        {showing === 'roles' ? (
+          <RolesView onSignedOut={onSignedOut} />
+        ) : showing === 'settings' ? (
+          <SettingsView onSignedOut={onSignedOut} />
+        ) : (
+          <Incoming />
+        )}
       </section>
     </>
   );

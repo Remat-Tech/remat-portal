@@ -659,6 +659,26 @@ describe('a role', () => {
   });
 });
 
+describe('the lists the admin keeps (#318)', () => {
+  it('names every request type', async () => {
+    expect(await refusedBy(`INSERT INTO support_request_type (name) VALUES ('   ')`)).toBe(
+      'rt_name_given',
+    );
+  });
+
+  it('keeps every priority’s meaning to 160 characters, and never empty', async () => {
+    expect(
+      await refusedBy(`UPDATE support_priority SET meaning = repeat('x', 161) WHERE code = 'LOW'`),
+    ).toBe('p_meaning_shape');
+    expect(await refusedBy(`UPDATE support_priority SET meaning = ' ' WHERE code = 'LOW'`)).toBe(
+      'p_meaning_shape',
+    );
+    expect(
+      await refusedBy(`UPDATE support_priority SET meaning = repeat('x', 160) WHERE code = 'LOW'`),
+    ).toBeNull();
+  });
+});
+
 describe('what the migrations put there', () => {
   it('is the four priorities, most urgent first, each with its meaning in the mockup’s words', async () => {
     const { rows } = await admin.query(

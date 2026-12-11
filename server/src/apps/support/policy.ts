@@ -64,6 +64,26 @@ export const supportPolicy = {
       ? about.allow(actor, 'workIncoming')
       : about.refuse(actor, 'workIncoming', null, 'not a support admin');
   },
+
+  /**
+   * The Settings tab: request types, what each priority means, and whether employees may suggest
+   * one (SUP 50 to SUP 52). An admin's (TDD 12.1, setup).
+   *
+   * Refused openly, as TDD 11.1 has it for an admin action by somebody else (ADMIN_ONLY): the
+   * lists are on every request form, so that somebody keeps them is no secret.
+   */
+  setUp(actor: Actor, access: SupportAccess, subject: string | null = null): Decision {
+    return access.holds.includes('ADMIN')
+      ? about.allow(actor, 'setUp', subject)
+      : about.refuseOpenly(
+          actor,
+          'setUp',
+          subject,
+          'not a support admin',
+          'Request types, priorities and their settings are kept by a support admin. Ask one of ' +
+            'them.',
+        );
+  },
 };
 
 /** A portal System Administrator with an employee record: a person, not the system. */

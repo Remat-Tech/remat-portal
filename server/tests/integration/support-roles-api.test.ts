@@ -85,13 +85,13 @@ describe('what support shows somebody', () => {
   it('is nothing extra for an employee with no role', async () => {
     const response = await send('GET', '/api/support/me', { employeeId: people.officer });
 
-    expect(await response.json()).toEqual({ manageRoles: false, incoming: false });
+    expect(await response.json()).toEqual({ manageRoles: false, incoming: false, setUp: false });
   });
 
   it('is the roles screen for a portal System Administrator', async () => {
     const response = await send('GET', '/api/support/me', sysadmin());
 
-    expect(await response.json()).toEqual({ manageRoles: true, incoming: false });
+    expect(await response.json()).toEqual({ manageRoles: true, incoming: false, setUp: false });
   });
 
   it('is the incoming queue for an admin, on the next load after the grant', async () => {
@@ -101,7 +101,7 @@ describe('what support shows somebody', () => {
     await grant(people.officer, 'ADMIN');
 
     const after = await send('GET', '/api/support/me', { employeeId: people.officer });
-    expect(await after.json()).toEqual({ manageRoles: false, incoming: true });
+    expect(await after.json()).toEqual({ manageRoles: false, incoming: true, setUp: true });
   });
 
   it('is not the incoming queue for an agent', async () => {

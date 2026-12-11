@@ -5,7 +5,7 @@ import { AdminConsole } from './AdminConsole';
 import { type Console, SupportBar } from './SupportBar';
 
 /** What Support is showing. */
-export type SupportView = 'mine' | 'incoming' | 'roles';
+export type SupportView = 'mine' | 'incoming' | 'settings' | 'roles';
 
 /**
  * Support, the portal's requests to IT. #317, drawn from the user's mockups.
@@ -15,8 +15,8 @@ export type SupportView = 'mine' | 'incoming' | 'roles';
  *
  * Two consoles so far, each picked from the pill in the middle of the bar by whoever has more
  * than one: My requests at `#/support/mine`, everybody's, and the Admin Console, whose Incoming
- * tab is at `#/support/incoming` (an admin's) and whose Roles tab is at `#/support/roles` (a portal
- * System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
+ * tab is at `#/support/incoming` (an admin's), whose Settings tab is at `#/support/settings` (an
+ * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
  * else (the user, 10 December 2026). Which are drawn is the server's answer, from
  * `/api/support/me`, read on every load: an admin granted a minute ago has Incoming on their next.
  */
@@ -63,6 +63,7 @@ export function SupportPage({
   const showing: SupportView =
     asked === 'mine' ||
     (asked === 'incoming' && views?.incoming === true) ||
+    (asked === 'settings' && views?.setUp === true) ||
     (asked === 'roles' && views?.manageRoles === true)
       ? asked
       : views?.incoming === true
