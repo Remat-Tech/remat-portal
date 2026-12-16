@@ -265,6 +265,8 @@ export function codeEmail(
 ): Mail {
   return {
     to,
+    /* Sent as the portal, not as the leave app that MAIL_FROM_NAME names. */
+    fromName: BRAND_NAME,
     subject: `${code} is your ${BRAND_NAME} sign in code`,
     ...renderEmail({
       preview: `Your sign in code is ${code}. It works for ${ttlMinutes} minutes.`,
@@ -297,6 +299,7 @@ export function resetEmail(
 ): Mail {
   return {
     to,
+    fromName: BRAND_NAME,
     subject: `${code} is your ${BRAND_NAME} password reset code`,
     ...renderEmail({
       preview: `Your password reset code is ${code}. It works for ${ttlMinutes} minutes.`,
