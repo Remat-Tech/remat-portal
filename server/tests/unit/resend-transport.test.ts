@@ -18,6 +18,7 @@ beforeEach(() => {
 
   process.env.MAIL_FROM_NAME = 'Rota';
   process.env.MAIL_FROM_ADDRESS = 'leave@rematholdings.com';
+  process.env.MAIL_PORTAL_FROM_ADDRESS = 'noreply@rematholdings.com';
   delete process.env.MAIL_OVERRIDE_RECIPIENT;
 
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
@@ -61,6 +62,12 @@ describe('sending over HTTPS', () => {
       deliveredTo: 'adwoa.frimpong@rematholdings.com',
       redirected: false,
     });
+  });
+
+  it("sends a portal email from the portal's address", async () => {
+    await resendSends(KEY)({ ...aMessage, fromName: 'Remat Portal', fromPortal: true });
+
+    expect(calls[0].body.from).toBe('"Remat Portal" <noreply@rematholdings.com>');
   });
 
   it('says what Resend said when it refuses, because the reason is the fix', async () => {

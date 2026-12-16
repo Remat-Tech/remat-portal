@@ -268,6 +268,7 @@ function message(
     /* Somebody's name, from the system address, with replies to them. Never their mailbox. */
     /* The portal's own name otherwise, rather than the leave app's MAIL_FROM_NAME. */
     fromName: named ?? BRAND_NAME,
+    fromPortal: true,
     replyTo: extra.replyTo ?? (sender === null ? null : sender.workEmail),
     senderEmployeeId: sender === null ? null : sender.id,
     subject: oneLine(subject),

@@ -2,6 +2,7 @@
 
 import { randomInt } from 'node:crypto';
 import type { Mail } from '../../notification/transport.js';
+import { BRAND_NAME, renderEmail } from '../../notification/layout.js';
 import { hashPassword, verifyPassword } from './password.js';
 import type { RoleCode } from '../role/roles.js';
 import type { SignInAccount } from './sign-in.js';
@@ -221,14 +222,29 @@ export function expiryFrom(now: Date, ttlMinutes: number): Date {
   return new Date(now.getTime() + ttlMinutes * 60_000);
 }
 
+/** "Hi Ama 👋", or a friendly hello where the name is not to hand. */
+function hello(firstName: string | null): string {
+  const name = firstName?.trim();
+
+  return name ? `Hi ${name} 👋` : 'Hi there 👋';
+}
+
+/** What both code emails say at the bottom: why it came, and that it never has a link. */
+const CODE_FOOTER = [
+  `${BRAND_NAME} codes never come with a link. If an email asking you to sign in has one, it is not from us.`,
+];
+
 /**
  * The message the code goes in.
  *
- * Plain text and short. Three things it deliberately does and one it deliberately
- * does not:
+ * Friendly and short, in the company layout, with the code in a box one tap selects. Four things
+ * it deliberately does and one it deliberately does not:
  *
  *   The code is in the subject line as well as the body, because that is where a
  *   phone shows it and copying it from a notification is what people actually do.
+ *
+ *   The code is selected whole by one tap or click. There is no copy button, because no mail
+ *   app runs the script one would need (see `EmailContent.code`).
  *
  *   It says how long the code lasts, so that somebody who comes back to it in an
  *   hour knows why it stopped working rather than thinking the system is broken.
@@ -241,6 +257,34 @@ export function expiryFrom(now: Date, ttlMinutes: number): Date {
  *   clicking links in sign in emails is normal, which is the exact habit every
  *   phishing attack against them will rely on.
  */
+export function codeEmail(
+  to: string,
+  code: string,
+  ttlMinutes: number,
+  firstName: string | null = null,
+): Mail {
+  return {
+    to,
+    /* Sent as the portal, not as the leave app that MAIL_FROM_NAME names. */
+    fromName: BRAND_NAME,
+    fromPortal: true,
+    subject: `${code} is your ${BRAND_NAME} sign in code`,
+    ...renderEmail({
+      preview: `Your sign in code is ${code}. It works for ${ttlMinutes} minutes.`,
+      greeting: hello(firstName),
+      paragraphs: [`Here's your code to sign in to the ${BRAND_NAME}:`],
+      code: { value: code, hint: 'Tap or click the code to select it, then copy.' },
+      afterAction: [
+        `It works once, for the next ${ttlMinutes} minutes, so pop it in soon.`,
+        'If you were not signing in, somebody else may have your password. Do not enter this ' +
+          'code, and tell IT so that your password can be changed.',
+      ],
+      signOff: `See you inside,\n${BRAND_NAME}`,
+      footer: CODE_FOOTER,
+    }),
+  };
+}
+
 /**
  * The message a forgotten password's code goes in. NFR SEC 01.
  *
@@ -248,37 +292,30 @@ export function expiryFrom(now: Date, ttlMinutes: number): Date {
  * this is the email that ends with somebody typing a new password. What it does carry is the
  * sentence worth reading: a code nobody asked for means somebody is trying to get in.
  */
-export function resetEmail(to: string, code: string, ttlMinutes: number): Mail {
+export function resetEmail(
+  to: string,
+  code: string,
+  ttlMinutes: number,
+  firstName: string | null = null,
+): Mail {
   return {
     to,
-    subject: `${code} is your Rota password reset code`,
-    text: [
-      `Your password reset code is ${code}.`,
-      '',
-      `It works once, and only for the next ${ttlMinutes} minutes. Type it into the`,
-      'page you asked for it on, along with the new password you want.',
-      '',
-      'If you did not ask to reset your password, somebody else is trying to get',
-      'into your account. Do not use this code, and tell IT.',
-      '',
-      'Rota',
-    ].join('\n'),
-  };
-}
-
-export function codeEmail(to: string, code: string, ttlMinutes: number): Mail {
-  return {
-    to,
-    subject: `${code} is your Rota sign in code`,
-    text: [
-      `Your sign in code is ${code}.`,
-      '',
-      `It works once, and only for the next ${ttlMinutes} minutes.`,
-      '',
-      'If you were not signing in, somebody else may have your password. Do not',
-      'enter this code, and tell IT so that your password can be changed.',
-      '',
-      'Rota',
-    ].join('\n'),
+    fromName: BRAND_NAME,
+    fromPortal: true,
+    subject: `${code} is your ${BRAND_NAME} password reset code`,
+    ...renderEmail({
+      preview: `Your password reset code is ${code}. It works for ${ttlMinutes} minutes.`,
+      greeting: hello(firstName),
+      paragraphs: ["Forgot your password? It happens to everyone. Here's your reset code:"],
+      code: { value: code, hint: 'Tap or click the code to select it, then copy.' },
+      afterAction: [
+        `It works once, for the next ${ttlMinutes} minutes. Enter it on the page you asked ` +
+          'for it on, along with the new password you want.',
+        'If you did not ask to reset your password, somebody else is trying to get into your ' +
+          'account. Do not use this code, and tell IT.',
+      ],
+      signOff: `Back in a moment,\n${BRAND_NAME}`,
+      footer: CODE_FOOTER,
+    }),
   };
 }

@@ -19,6 +19,16 @@ export interface EmailContent {
   greeting: string;
   paragraphs: readonly string[];
   /**
+   * A one-time code, drawn big in a box of its own, straight after the paragraphs.
+   *
+   * There is no copy button: a mail app runs no script, so nothing in a message can reach the
+   * clipboard, and a link out to a page that copies is the habit sign in emails must not teach.
+   * Instead one tap or click selects the whole code (`user-select: all`), and the digits are
+   * spaced by letter spacing rather than by spaces, so what is copied is the bare code. Gmail's
+   * own "Copy code" and a phone's autofill find it the same way, in the subject and the text.
+   */
+  code?: { value: string; hint: string };
+  /**
    * Somebody's own words, set apart from the email's: a message a colleague wrote. Drawn as a
    * card with a bar down its side, and quoted with `>` in the plain text.
    */
@@ -65,9 +75,14 @@ const COLOUR = {
   inkSoft: '#5f6368',
   line: '#e6e8ec',
   factBackground: '#f7f9fc',
+  codeBackground: '#eef4ff',
+  codeLine: '#9cc2ff',
 } as const;
 
 const FONT = "Inter, 'Segoe UI', Arial, Helvetica, sans-serif";
+
+/** Digits that line up and cannot be mistaken for one another. */
+const CODE_FONT = "'SF Mono', Menlo, Consolas, 'Courier New', monospace";
 
 /** Both parts, from one description. */
 export function renderEmail(content: EmailContent): RenderedEmail {
@@ -80,6 +95,10 @@ export function renderEmail(content: EmailContent): RenderedEmail {
  */
 function asText(content: EmailContent): string {
   const blocks: string[] = [content.greeting, ...content.paragraphs];
+
+  if (content.code !== undefined) {
+    blocks.push(content.code.value);
+  }
 
   if (content.quote !== undefined) {
     const quoted = [
@@ -143,6 +162,16 @@ function asHtml(content: EmailContent): string {
           .join('') +
         '</table>';
 
+  /* The code in a pale box, big and spaced, selected whole by one tap. */
+  const code =
+    content.code === undefined
+      ? ''
+      : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 24px">` +
+        `<tr><td align="center" style="background:${COLOUR.codeBackground};border:1px dashed ${COLOUR.codeLine};border-radius:12px;padding:22px 12px 16px">` +
+        `<div class="code" style="font-family:${CODE_FONT};font-size:34px;line-height:1.2;font-weight:700;letter-spacing:0.3em;padding-left:0.3em;color:${COLOUR.ink};-webkit-user-select:all;-moz-user-select:all;user-select:all">${escapeHtml(content.code.value)}</div>` +
+        `<p style="margin:10px 0 0;font-size:13px;line-height:1.4;color:${COLOUR.inkSoft}">${escapeHtml(content.code.hint)}</p>` +
+        '</td></tr></table>';
+
   /* A card with a bar down its side, its title above what was written. */
   const quote =
     content.quote === undefined
@@ -203,6 +232,7 @@ function asHtml(content: EmailContent): string {
     '  .button, .button td, .button a { width: 100% !important; text-align: center !important; }',
     '  .fact-label { width: 42% !important; }',
     '  .quote td { padding: 16px 16px !important; }',
+    '  .code { font-size: 30px !important; letter-spacing: 0.22em !important; }',
     '}',
     '</style>',
     '</head>',
@@ -219,12 +249,13 @@ function asHtml(content: EmailContent): string {
     `<tr><td class="content" style="padding:32px 28px;font-family:${FONT}">`,
     paragraph(content.greeting),
     ...content.paragraphs.map(paragraph),
+    code,
     quote,
     facts,
     ...(content.afterFacts ?? []).map(paragraph),
     action,
     ...(content.afterAction ?? []).map(paragraph),
-    `<p style="margin:8px 0 0;font-size:16px;line-height:1.6;color:${COLOUR.ink}">${escapeHtml(content.signOff)}</p>`,
+    `<p style="margin:8px 0 0;font-size:16px;line-height:1.6;color:${COLOUR.ink}">${escapeHtml(content.signOff).replace(/\r?\n/g, '<br>')}</p>`,
     '</td></tr>',
     footer === ''
       ? ''

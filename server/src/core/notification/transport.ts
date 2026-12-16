@@ -8,9 +8,15 @@ export interface Mail {
   html?: string;
   /**
    * The name shown as the sender, as "Ama Mensah via Remat Portal", where a person caused the
-   * message. The address is always `MAIL_FROM_ADDRESS`: nothing is sent as a colleague's mailbox.
+   * message. The address is always the system's (see `fromPortal`): nothing is sent as a
+   * colleague's mailbox.
    */
   fromName?: string;
+  /**
+   * From the portal's address, `MAIL_PORTAL_FROM_ADDRESS` (noreply@), rather than the leave app's,
+   * `MAIL_FROM_ADDRESS` (leave@). Sign in codes, the directory and Clients set it; leave does not.
+   */
+  fromPortal?: boolean;
   /** Where a reply goes, which is that person's own address. */
   replyTo?: string;
 }
@@ -43,9 +49,9 @@ export function createTransport(): Transporter {
   });
 }
 
-export function fromAddress(fromName?: string): string {
+export function fromAddress(fromName?: string, fromPortal = false): string {
   const name = displayName(fromName ?? process.env.MAIL_FROM_NAME ?? '');
-  const address = required('MAIL_FROM_ADDRESS');
+  const address = required(fromPortal ? 'MAIL_PORTAL_FROM_ADDRESS' : 'MAIL_FROM_ADDRESS');
   return name ? `"${name}" <${address}>` : address;
 }
 
@@ -70,7 +76,7 @@ export async function sendMail(transport: Transporter, mail: Mail): Promise<Sent
   const deliveredTo = override || mail.to;
 
   const info = await transport.sendMail({
-    from: fromAddress(mail.fromName),
+    from: fromAddress(mail.fromName, mail.fromPortal),
     to: deliveredTo,
     replyTo: mail.replyTo,
     subject: mail.subject,

@@ -60,6 +60,7 @@ jobs:
       SMTP_SECURE: 'false'
       MAIL_FROM_NAME: Rota
       MAIL_FROM_ADDRESS: leave@rematholdings.com
+      MAIL_PORTAL_FROM_ADDRESS: noreply@rematholdings.com
 
       # Git hooks are for a developer's machine. CI runs the checks directly.
       HUSKY: 0

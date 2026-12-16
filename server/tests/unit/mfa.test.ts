@@ -15,6 +15,7 @@ import {
   isCodeRequired,
   MANDATORY_ROLES,
   MAX_CODE_ATTEMPTS,
+  resetEmail,
 } from '../../src/core/identity/sign-in/mfa.js';
 import type { SignInAccount } from '../../src/core/identity/sign-in/sign-in.js';
 
@@ -245,7 +246,44 @@ describe('the message the code arrives in', () => {
        sign in emails is normal, which is the habit every phishing attack against
        them will rely on. */
     expect(mail.text).not.toMatch(/https?:\/\//);
-    expect(mail.html).toBeUndefined();
+    expect(mail.html).not.toMatch(/https?:\/\//);
+    expect(mail.html).not.toMatch(/<a\b/i);
+  });
+
+  it('is from the Remat Portal, not Rota', () => {
+    expect(mail.fromName).toBe('Remat Portal');
+    expect(mail.fromPortal).toBe(true);
+    expect(mail.subject).toBe('042317 is your Remat Portal sign in code');
+    expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/\bRota\b/);
+  });
+
+  it('puts the code in a box one tap selects, with no spaces to copy', () => {
+    expect(mail.html).toMatch(/class="code"[^>]*user-select:all[^>]*>042317</);
+  });
+
+  it('greets them by first name where it has one', () => {
+    expect(codeEmail('esi@rematholdings.com', '042317', 10, 'Esi').text).toContain('Hi Esi 👋');
+    expect(mail.text).toContain('Hi there 👋');
+  });
+});
+
+describe('the message a password reset code arrives in', () => {
+  const mail = resetEmail('ama.mensah@rematholdings.com', '042317', 10, 'Ama');
+
+  it('names the Remat Portal and carries the code, in the box and the text', () => {
+    expect(mail.fromName).toBe('Remat Portal');
+    expect(mail.fromPortal).toBe(true);
+    expect(mail.subject).toBe('042317 is your Remat Portal password reset code');
+    expect(mail.text).toContain('042317');
+    expect(mail.html).toMatch(/class="code"[^>]*user-select:all[^>]*>042317</);
+    expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/\bRota\b/);
+  });
+
+  it('says how long it lasts and what a code nobody asked for means, with no link', () => {
+    expect(mail.text).toContain('10 minutes');
+    expect(mail.text).toMatch(/did not ask to reset your password/i);
+    expect(mail.text).toMatch(/tell IT/i);
+    expect(mail.html).not.toMatch(/<a\b/i);
   });
 });
 

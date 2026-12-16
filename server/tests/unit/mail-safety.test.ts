@@ -78,15 +78,28 @@ describe('the sender', () => {
   beforeEach(() => {
     process.env.MAIL_FROM_NAME = 'Rota';
     process.env.MAIL_FROM_ADDRESS = 'leave@rematholdings.com';
+    process.env.MAIL_PORTAL_FROM_ADDRESS = 'noreply@rematholdings.com';
   });
 
   afterEach(() => {
     process.env.MAIL_FROM_NAME = saved.MAIL_FROM_NAME;
     process.env.MAIL_FROM_ADDRESS = saved.MAIL_FROM_ADDRESS;
+    process.env.MAIL_PORTAL_FROM_ADDRESS = saved.MAIL_PORTAL_FROM_ADDRESS;
   });
 
   it('is the system’s name and address by default', () => {
     expect(fromAddress()).toBe('"Rota" <leave@rematholdings.com>');
+  });
+
+  it("is the portal's own address for the portal's emails, and the leave app's otherwise", () => {
+    expect(fromAddress('Remat Portal', true)).toBe('"Remat Portal" <noreply@rematholdings.com>');
+    expect(fromAddress('Remat Portal')).toBe('"Remat Portal" <leave@rematholdings.com>');
+  });
+
+  it("will not send a portal email without the portal's address", () => {
+    delete process.env.MAIL_PORTAL_FROM_ADDRESS;
+
+    expect(() => fromAddress('Remat Portal', true)).toThrow(/MAIL_PORTAL_FROM_ADDRESS is not set/);
   });
 
   it('can carry a person’s name, and is still the system’s address', () => {

@@ -369,7 +369,7 @@ warns HR about leavers can run as often as it likes and send each message once.
 
 **A person's name, never their mailbox.** An email somebody caused — HR changing a
 record, a colleague naming cover — is sent as "Ama Mensah via Remat Portal" from
-`MAIL_FROM_ADDRESS`, with `Reply-To` their work address. Everything else the directory
+`MAIL_PORTAL_FROM_ADDRESS` (noreply@), with `Reply-To` their work address. Everything else the directory
 sends is from "Remat Portal" at the same address.
 
 | Email | To | When | Optional |

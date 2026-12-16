@@ -169,6 +169,7 @@ describe('the welcome', () => {
     expect(email.to).toBe(esi.workEmail);
     expect(email.recipientEmployeeId).toBe(esi.id);
     expect(email.fromName).toBe('Remat Portal');
+    expect(email.fromPortal).toBe(true);
     expect(email.replyTo).toBeNull();
     expect(email.dedupeKey).toBe('WELCOME:20:2026-11-02');
   });
@@ -256,6 +257,7 @@ describe('a change to somebody’s record', () => {
 
     expect(email.to).toBe(adwoa.workEmail);
     expect(email.fromName).toBe('Ama Mensah via Remat Portal');
+    expect(email.fromPortal).toBe(true);
     expect(email.replyTo).toBe(ama.workEmail);
   });
 
@@ -294,6 +296,7 @@ describe('a change to somebody’s record', () => {
     });
 
     expect(email.fromName).toBe('Remat Portal');
+    expect(email.fromPortal).toBe(true);
     expect(email.replyTo).toBeNull();
     expect(email.text).toContain('Your employee record has been updated');
     expect(email.text).not.toContain('reply to this email');
@@ -313,6 +316,7 @@ describe('being named as cover', () => {
       'Kofi Boateng has named you as cover from 21 December 2026 to 31 December 2026',
     );
     expect(email.fromName).toBe('Kofi Boateng via Remat Portal');
+    expect(email.fromPortal).toBe(true);
     expect(email.replyTo).toBe(kofi.workEmail);
     expect(email.dedupeKey).toBe('COVER_NAMED:cover-1:11');
   });
@@ -331,6 +335,7 @@ describe('being named as cover', () => {
     expect(email.subject).toBe('Kofi Boateng has named you as cover on 24 December 2026');
     expect(email.text).toContain("Ama Mensah named you on Kofi's behalf.");
     expect(email.fromName).toBe('Ama Mensah via Remat Portal');
+    expect(email.fromPortal).toBe(true);
   });
 });
 
@@ -349,6 +354,7 @@ describe('a message from a colleague', () => {
     expect(message.to).toBe(kofi.workEmail);
     expect(message.subject).toBe('Rota training on Friday');
     expect(message.fromName).toBe('Ama Mensah via Remat Portal');
+    expect(message.fromPortal).toBe(true);
     expect(message.replyTo).toBe(ama.workEmail);
     expect(message.senderEmployeeId).toBe(ama.id);
   });
@@ -375,6 +381,7 @@ describe('a message from a colleague', () => {
     expect(copy.to).toBe(ama.workEmail);
     expect(copy.subject).toBe('Copy: Rota training on Friday');
     expect(copy.fromName).toBe('Remat Portal');
+    expect(copy.fromPortal).toBe(true);
     expect(copy.replyTo).toBe(kofi.workEmail);
     expect(copy.senderEmployeeId).toBe(ama.id);
     expect(copy.text).toContain('This is a copy of the message you sent to Kofi Boateng');

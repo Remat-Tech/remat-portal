@@ -186,6 +186,7 @@ export class EmailOutbox {
         text: claimed.text,
         html: claimed.html,
         ...(claimed.fromName === null ? {} : { fromName: claimed.fromName }),
+        fromPortal: claimed.fromPortal,
         ...(claimed.replyTo === null ? {} : { replyTo: claimed.replyTo }),
       });
 
