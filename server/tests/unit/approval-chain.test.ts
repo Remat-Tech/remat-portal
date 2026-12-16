@@ -94,9 +94,8 @@ describe('the three desks a chain names, FR 38a', () => {
 });
 
 describe('the default chain, which is the story’s second criterion', () => {
-  /* The manager alone while HR is out of leave approval. It was manager then HR. */
-  it('is the manager alone', () => {
-    expect([...DEFAULT_APPROVAL_CHAIN]).toEqual(['MANAGER']);
+  it('is the manager and then HR', () => {
+    expect([...DEFAULT_APPROVAL_CHAIN]).toEqual(['MANAGER', 'HR']);
   });
 
   /* A type created without a word about approvals is approved by somebody. The
@@ -111,7 +110,7 @@ describe('the default chain, which is the story’s second criterion', () => {
         countingBasis: 'WORKING_DAYS',
         entitlementBasis: 'QUOTA',
       }).approvalChain,
-    ).toEqual(['MANAGER']);
+    ).toEqual(['MANAGER', 'HR']);
   });
 
   it('is not applied over a chain the caller actually gave', () => {
@@ -358,7 +357,7 @@ describe('a type nobody approves', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(NobodyApprovesLeaveType);
       expect((error as Error).message).toMatch(/HR Administrator/);
-      expect((error as Error).message).toMatch(/types go to your manager\.$/);
+      expect((error as Error).message).toMatch(/your manager then HR/);
     }
   });
 });
