@@ -252,6 +252,7 @@ describe('the message the code arrives in', () => {
 
   it('is from the Remat Portal, not Rota', () => {
     expect(mail.fromName).toBe('Remat Portal');
+    expect(mail.fromPortal).toBe(true);
     expect(mail.subject).toBe('042317 is your Remat Portal sign in code');
     expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/\bRota\b/);
   });
@@ -271,6 +272,7 @@ describe('the message a password reset code arrives in', () => {
 
   it('names the Remat Portal and carries the code, in the box and the text', () => {
     expect(mail.fromName).toBe('Remat Portal');
+    expect(mail.fromPortal).toBe(true);
     expect(mail.subject).toBe('042317 is your Remat Portal password reset code');
     expect(mail.text).toContain('042317');
     expect(mail.html).toMatch(/class="code"[^>]*user-select:all[^>]*>042317</);

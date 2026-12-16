@@ -30,7 +30,7 @@ export function resendSends(apiKey: string): (mail: Mail) => Promise<SentMail> {
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        from: fromAddress(mail.fromName),
+        from: fromAddress(mail.fromName, mail.fromPortal),
         to: [deliveredTo],
         subject: mail.subject,
         text: mail.text,

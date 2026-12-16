@@ -218,6 +218,8 @@ describe('the next steps email', () => {
       to: AMA.workEmail,
       subject: 'Your next steps: 2 due, 1 overdue',
       dedupeKey: `CLIENTS_NEXT_STEPS:${AMA.id}:2026-11-27`,
+      fromName: 'Remat Portal',
+      fromPortal: true,
     });
     expect(email.text).toContain('Hello Ama,');
     expect(email.text).toContain('Due today: Testbank · CreditStudio: Send the revised proposal');

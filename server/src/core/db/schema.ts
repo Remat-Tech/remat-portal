@@ -656,6 +656,8 @@ export interface EmailOutboxTable {
   to_address: ColumnType<string, string, never>;
   /** "Ama Mensah via Remat Portal", where a person caused it. */
   from_name: ColumnType<string | null, string | null, never>;
+  /** From MAIL_PORTAL_FROM_ADDRESS rather than MAIL_FROM_ADDRESS. */
+  from_portal: ColumnType<boolean, boolean | undefined, never>;
   reply_to: ColumnType<string | null, string | null, never>;
   /** Who caused it, where a person did. */
   sender_employee_id: ColumnType<string | null, string | null, never>;

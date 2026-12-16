@@ -19,6 +19,8 @@ export interface NewOutboxEmail {
   to: string;
   /** "Ama Mensah via Remat Portal", where a person caused it. */
   fromName?: string | null;
+  /** From the portal's address rather than the leave app's. See `Mail.fromPortal`. */
+  fromPortal?: boolean;
   /** Their address, for replies. */
   replyTo?: string | null;
   /** Who caused it, where a person did. */
@@ -40,6 +42,7 @@ export interface OutboxEmail {
   recipientEmployeeId: string | null;
   to: string;
   fromName: string | null;
+  fromPortal: boolean;
   replyTo: string | null;
   senderEmployeeId: string | null;
   subject: string;
