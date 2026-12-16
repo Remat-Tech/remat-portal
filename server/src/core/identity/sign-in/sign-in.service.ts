@@ -121,7 +121,7 @@ export class SignInService {
     assertCanSignIn(account, employee);
 
     if (isCodeRequired(account, await this.roles.codesFor(account.id))) {
-      return this.sendCode(account.companyEmail, account.id);
+      return this.sendCode(account.companyEmail, account.id, employee?.firstName ?? null);
     }
 
     return {
@@ -171,12 +171,17 @@ export class SignInService {
   }
 
   /** Issues a code, sends it, and says so. */
-  private async sendCode(companyEmail: string, accountId: string): Promise<SignInOutcome> {
+  private async sendCode(
+    companyEmail: string,
+    accountId: string,
+    /** For the greeting. */
+    firstName: string | null,
+  ): Promise<SignInOutcome> {
     const code = generateCode(this.code.length);
     const expiresAt = expiryFrom(new Date(), this.code.ttlMinutes);
 
     await this.accounts.startChallenge(accountId, await hashCode(code), expiresAt);
-    await this.mailer.send(codeEmail(companyEmail, code, this.code.ttlMinutes));
+    await this.mailer.send(codeEmail(companyEmail, code, this.code.ttlMinutes, firstName));
 
     return { status: 'CODE_SENT', companyEmail, expiresAt };
   }
@@ -308,7 +313,9 @@ export class SignInService {
       expiryFrom(now, this.code.ttlMinutes),
     );
 
-    await this.mailer.send(resetEmail(found.account.companyEmail, code, this.code.ttlMinutes));
+    await this.mailer.send(
+      resetEmail(found.account.companyEmail, code, this.code.ttlMinutes, employee.firstName),
+    );
   }
 
   /**

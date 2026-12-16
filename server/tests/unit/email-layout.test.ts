@@ -127,6 +127,34 @@ describe('somebody’s own words', () => {
   });
 });
 
+describe('a one-time code', () => {
+  const coded = renderEmail({
+    ...CONTENT,
+    code: { value: '042317', hint: 'Tap the <code> to select it.' },
+    signOff: 'See you inside,\nRemat Portal',
+  });
+
+  it('sits big in a box after the paragraphs, selected whole by one tap', () => {
+    expect(coded.html).toMatch(
+      /Your profile is in the directory\.[\s\S]*class="code"[^>]*font-size:34px[^>]*user-select:all[^>]*>042317</,
+    );
+    expect(coded.html).toContain('Tap the &lt;code&gt; to select it.');
+  });
+
+  it('is spaced by letter spacing, so what is copied is the bare code', () => {
+    expect(coded.html).toContain('>042317</div>');
+    expect(coded.html).toContain('letter-spacing:0.3em');
+  });
+
+  it('is on a line of its own in the plain text, after the paragraphs', () => {
+    expect(coded.text).toContain('Your profile is in the directory.\n\n042317\n\n');
+  });
+
+  it('keeps a line break in the sign off', () => {
+    expect(coded.html).toContain('See you inside,<br>Remat Portal');
+  });
+});
+
 describe('on a phone', () => {
   const { html } = renderEmail(CONTENT);
 
