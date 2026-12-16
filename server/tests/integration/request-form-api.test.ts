@@ -338,10 +338,8 @@ describe('what each kind of leave asks of me', () => {
     const annual = await typeOnTheForm(people.officer, annualId);
     const unpaid = await typeOnTheForm(people.officer, await typeIdOf('UNPAID'));
 
-    /* HR is out of leave approval for now. While it approved leave these were
-       'your manager then HR' and 'HR then the Chief Executive'. */
-    expect(annual.approvedBy).toBe('your manager');
-    expect(unpaid.approvedBy).toBe('the Chief Executive');
+    expect(annual.approvedBy).toBe('your manager then HR');
+    expect(unpaid.approvedBy).toBe('HR then the Chief Executive');
   });
 
   /**
