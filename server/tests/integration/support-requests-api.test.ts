@@ -1,0 +1,372 @@
+import type { Kysely } from 'kysely';
+import { Client } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { databaseForThisFile } from '../setup/test-database.js';
+import { seed } from '../../seeds/seed.mjs';
+import { type Database, databaseFor } from '../../src/core/db/index.js';
+import { type SupportApp, startSupportApp } from '../support/support-app.js';
+import { recordingDenials } from '../support/recording-denials.js';
+
+/**
+ * Raising a request, over HTTP against a real database. #319, Support SRS SUP 01 to SUP 06,
+ * TDD 11.
+ *
+ * Mounted as app.ts mounts it, by ../support/support-app.ts.
+ */
+
+const testDatabaseUrl = await databaseForThisFile();
+
+const denials = recordingDenials();
+
+let db: Kysely<Database>;
+let admin: Client;
+let app: SupportApp;
+let people: Record<string, string>;
+
+interface Form {
+  requester: {
+    employeeId: string;
+    name: string;
+    department: string;
+    email: string;
+    phone: string | null;
+  };
+  types: { id: string; name: string }[];
+  priorities: { code: string; label: string; meaning: string; rank: number }[] | null;
+}
+
+beforeAll(async () => {
+  db = databaseFor(testDatabaseUrl);
+  admin = new Client({ connectionString: testDatabaseUrl });
+  await admin.connect();
+
+  app = await startSupportApp(db, denials);
+});
+
+beforeEach(async () => {
+  /* The seed empties employee with CASCADE; the types are not the seed's, so they are put back
+     here, as support-setup-api.test.ts does. */
+  people = (await seed(admin)) as Record<string, string>;
+  await admin.query('TRUNCATE support_request_type RESTART IDENTITY CASCADE');
+  await admin.query(
+    `INSERT INTO support_request_type (name, sort) VALUES
+       ('Hardware', 1), ('Software', 2), ('Network / VPN', 3), ('Access', 4), ('Other', 5)`,
+  );
+  await admin.query('UPDATE support_settings SET employee_may_suggest_priority = true');
+  /* So that each test's first request is 000001. The counter is no table's child. */
+  await admin.query('TRUNCATE support_ticket_counter');
+  denials.clear();
+});
+
+afterAll(async () => {
+  await app?.close();
+  await db?.destroy();
+  await admin?.end();
+});
+
+async function formFor(employeeId: string): Promise<Form> {
+  const response = await app.send('GET', '/api/support/requests/new', { employeeId });
+  expect(response.status).toBe(200);
+
+  return (await response.json()) as Form;
+}
+
+describe('the New request form', () => {
+  it('names whoever asks, from their own record, with their work mobile (SUP 02)', async () => {
+    expect((await formFor(people.teamLead)).requester).toEqual({
+      employeeId: people.teamLead,
+      name: 'Kofi Boateng',
+      department: 'Operations',
+      email: 'kofi.boateng@rematholdings.com',
+      phone: '024 555 0110',
+    });
+  });
+
+  it('gives no phone for somebody who has not given one', async () => {
+    const { requester } = await formFor(people.officer);
+
+    expect(requester.name).toBe('Adwoa Frimpong');
+    expect(requester.phone).toBeNull();
+  });
+
+  it('is anybody’s, with no support role, and refuses nobody (SUP 62)', async () => {
+    await formFor(people.officer);
+
+    expect(denials.entries).toEqual([]);
+  });
+
+  it('shows the department they are in now', async () => {
+    await admin.query(
+      `UPDATE employee SET department_id = (SELECT id FROM department WHERE name = 'Finance')
+        WHERE id = $1`,
+      [people.officer],
+    );
+
+    expect((await formFor(people.officer)).requester.department).toBe('Finance');
+  });
+
+  it('offers the types the admin offers, in their order, and no retired one (SUP 04, SUP 50)', async () => {
+    await admin.query(`UPDATE support_request_type SET sort = 0 WHERE name = 'Access'`);
+    await admin.query(`UPDATE support_request_type SET retired_at = now() WHERE name = 'Other'`);
+
+    const { types } = await formFor(people.officer);
+
+    expect(types.map((one) => one.name)).toEqual([
+      'Access',
+      'Hardware',
+      'Software',
+      'Network / VPN',
+    ]);
+    expect(Object.keys(types[0]).sort()).toEqual(['id', 'name']);
+  });
+
+  it('offers each priority with what it means, most urgent first (SUP 05)', async () => {
+    await admin.query(
+      `UPDATE support_priority SET meaning = 'Nothing works.' WHERE code = 'CRITICAL'`,
+    );
+
+    const { priorities } = await formFor(people.officer);
+
+    expect(priorities?.map((one) => one.code)).toEqual(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
+    expect(priorities?.[0]).toEqual({
+      code: 'CRITICAL',
+      label: 'Critical',
+      meaning: 'Nothing works.',
+      rank: 1,
+    });
+  });
+
+  it('offers no priority where the admin has turned suggesting off (SUP 52)', async () => {
+    await admin.query('UPDATE support_settings SET employee_may_suggest_priority = false');
+
+    expect((await formFor(people.officer)).priorities).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------- raising one */
+
+interface Raised {
+  number: string;
+  status: string;
+  requestType: string;
+}
+
+interface Ticket {
+  id: string;
+  number: string;
+  requester_id: string;
+  requester_department: string | null;
+  request_type_id: string;
+  title: string;
+  description: string;
+  priority_suggested: string | null;
+  priority: string;
+  priority_confirmed: boolean;
+  status: string;
+  assigned_agent_id: string | null;
+}
+
+async function typeIdOf(name: string): Promise<string> {
+  return (await admin.query('SELECT id FROM support_request_type WHERE name = $1', [name])).rows[0]
+    .id;
+}
+
+async function raise(body: Record<string, unknown>, as = people.officer) {
+  return app.send('POST', '/api/support/requests', { employeeId: as }, body);
+}
+
+async function aRequest(overrides: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  return {
+    requestTypeId: await typeIdOf('Network / VPN'),
+    title: 'Laptop VPN disconnects every few minutes',
+    description: 'When I work from home the VPN drops roughly every five minutes.',
+    priority: 'HIGH',
+    ...overrides,
+  };
+}
+
+async function ticket(number: string): Promise<Ticket> {
+  return (await admin.query('SELECT * FROM support_ticket WHERE number = $1', [number])).rows[0];
+}
+
+const YEAR = new Date().getUTCFullYear();
+
+describe('raising a request', () => {
+  it('raises it as New, with a number, the requester, their department and what they wrote (SUP 06)', async () => {
+    const response = await raise(await aRequest());
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({
+      number: `SUP-${String(YEAR)}-000001`,
+      status: 'NEW',
+      requestType: 'Network / VPN',
+    });
+
+    expect(await ticket(`SUP-${String(YEAR)}-000001`)).toMatchObject({
+      requester_id: people.officer,
+      requester_department: 'Operations',
+      request_type_id: await typeIdOf('Network / VPN'),
+      title: 'Laptop VPN disconnects every few minutes',
+      description: 'When I work from home the VPN drops roughly every five minutes.',
+      priority_suggested: 'HIGH',
+      priority: 'HIGH',
+      priority_confirmed: false,
+      status: 'NEW',
+      assigned_agent_id: null,
+    });
+  });
+
+  it('numbers each one after the last', async () => {
+    await raise(await aRequest());
+    const second = (await (await raise(await aRequest(), people.teamLead)).json()) as Raised;
+
+    expect(second.number).toBe(`SUP-${String(YEAR)}-000002`);
+  });
+
+  it('records who raised it, as an employee, in its history (SUP 21)', async () => {
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+    const { id } = await ticket(number);
+
+    expect(
+      (
+        await admin.query(
+          `SELECT from_status, to_status, note, changed_by, changed_as
+             FROM support_status_change WHERE ticket_id = $1`,
+          [id],
+        )
+      ).rows,
+    ).toEqual([
+      {
+        from_status: null,
+        to_status: 'NEW',
+        note: null,
+        changed_by: people.officer,
+        changed_as: 'EMPLOYEE',
+      },
+    ]);
+  });
+
+  it('is Low, unconfirmed, with nothing suggested, where no priority is chosen', async () => {
+    const { number } = (await (await raise(await aRequest({ priority: null }))).json()) as Raised;
+
+    expect(await ticket(number)).toMatchObject({
+      priority_suggested: null,
+      priority: 'LOW',
+      priority_confirmed: false,
+    });
+  });
+
+  it('takes who is asking from their record, whatever the form says (SUP 02)', async () => {
+    const response = await raise(
+      await aRequest({
+        requesterId: people.teamLead,
+        requester_id: people.teamLead,
+        requesterDepartment: 'Executive',
+        department: 'Executive',
+        name: 'Somebody Else',
+      }),
+    );
+    const { number } = (await response.json()) as Raised;
+
+    expect(await ticket(number)).toMatchObject({
+      requester_id: people.officer,
+      requester_department: 'Operations',
+    });
+  });
+
+  it('keeps the department they were in when they raised it (SUP 03)', async () => {
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+
+    await admin.query(
+      `UPDATE employee SET department_id = (SELECT id FROM department WHERE name = 'Finance')
+        WHERE id = $1`,
+      [people.officer],
+    );
+
+    expect((await ticket(number)).requester_department).toBe('Operations');
+  });
+
+  it('trims what was written', async () => {
+    const { number } = (await (
+      await raise(await aRequest({ title: '  Printer gone  ', description: '\n It is gone. \n' }))
+    ).json()) as Raised;
+
+    expect(await ticket(number)).toMatchObject({
+      title: 'Printer gone',
+      description: 'It is gone.',
+    });
+  });
+
+  it('drops a priority suggested once the admin has turned suggesting off (SUP 52)', async () => {
+    await admin.query('UPDATE support_settings SET employee_may_suggest_priority = false');
+
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+
+    expect(await ticket(number)).toMatchObject({ priority_suggested: null, priority: 'LOW' });
+  });
+});
+
+describe('a request that cannot be raised', () => {
+  it.each([
+    ['no type', { requestTypeId: undefined }, 'requestTypeId', 'Choose what the request is about.'],
+    ['an empty type', { requestTypeId: '' }, 'requestTypeId', 'Choose what the request is about.'],
+    [
+      'a type that does not exist',
+      { requestTypeId: '999999' },
+      'requestTypeId',
+      'That request type is not offered any more. Choose another.',
+    ],
+    ['no title', { title: undefined }, 'title', 'Give the request a short title.'],
+    ['a blank title', { title: '   ' }, 'title', 'Give the request a short title.'],
+    [
+      'a title over 160 characters',
+      { title: 'x'.repeat(161) },
+      'title',
+      "Keep the title to 160 characters. The detail goes in what's happening.",
+    ],
+    [
+      'no description',
+      { description: '' },
+      'description',
+      "Say what's happening, in your own words.",
+    ],
+    [
+      'a description over 5,000 characters',
+      { description: 'x'.repeat(5001) },
+      'description',
+      "Keep what's happening to 5,000 characters.",
+    ],
+    [
+      'a priority that does not exist',
+      { priority: 'URGENT' },
+      'priority',
+      'Choose one of the priorities, or none.',
+    ],
+  ])('is refused with %s, naming the box to fix', async (_name, change, field, message) => {
+    const response = await raise(await aRequest(change));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'InvalidSupportRequest', message, field });
+    expect((await admin.query('SELECT count(*)::int AS n FROM support_ticket')).rows[0].n).toBe(0);
+  });
+
+  it('is refused for a type retired since the form was opened', async () => {
+    const body = await aRequest();
+    await admin.query(
+      `UPDATE support_request_type SET retired_at = now() WHERE name = 'Network / VPN'`,
+    );
+
+    const response = await raise(body);
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { field: string }).field).toBe('requestTypeId');
+  });
+
+  it('takes exactly 160 characters of title and 5,000 of description', async () => {
+    const response = await raise(
+      await aRequest({ title: 'x'.repeat(160), description: 'y'.repeat(5000) }),
+    );
+
+    expect(response.status).toBe(201);
+  });
+});

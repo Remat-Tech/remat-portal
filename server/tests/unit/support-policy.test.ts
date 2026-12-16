@@ -68,6 +68,12 @@ describe('the roles screen', () => {
   });
 });
 
+describe('raising a request', () => {
+  it.each(CASES)('is for $label as a person, whatever they hold (#319)', ({ name, actor }) => {
+    expect(supportPolicy.raiseRequest(actor).allowed).toBe(name !== 'the system');
+  });
+});
+
 describe('the incoming queue', () => {
   it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
     expect(supportPolicy.workIncoming(actor, { holds }).allowed).toBe(holds.includes('ADMIN'));

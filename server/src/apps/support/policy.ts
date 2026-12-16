@@ -36,6 +36,16 @@ export const supportPolicy = {
   },
 
   /**
+   * Raising a request, and the form for it: everybody's (SUP 62, TDD 12.1). A request is somebody's
+   * own (TDD principle 1), so the system, which is nobody, raises none.
+   */
+  raiseRequest(actor: Actor): Decision {
+    return actor.employeeId !== null
+      ? about.allow(actor, 'raiseRequest')
+      : about.refuse(actor, 'raiseRequest', null, 'not a person');
+  },
+
+  /**
    * Granting and ending the two roles (SUP 63). A portal System Administrator's, the holder
    * decided in SRS open item 1, following clients (TDD 17 item 1); a person, not the system,
    * so that every grant names who made it.

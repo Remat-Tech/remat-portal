@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { isNotSignedIn, type Me, type SupportViews, supportViews } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { AdminConsole } from './AdminConsole';
+import { NewRequest } from './NewRequest';
 import { type Console, SupportBar } from './SupportBar';
 
 /** What Support is showing. */
-export type SupportView = 'mine' | 'incoming' | 'settings' | 'roles';
+export type SupportView = 'mine' | 'new' | 'incoming' | 'settings' | 'roles';
 
 /**
  * Support, the portal's requests to IT. #317, drawn from the user's mockups.
@@ -14,7 +15,8 @@ export type SupportView = 'mine' | 'incoming' | 'settings' | 'roles';
  * has no card and sends `#/support` back to the portal.
  *
  * Two consoles so far, each picked from the pill in the middle of the bar by whoever has more
- * than one: My requests at `#/support/mine`, everybody's, and the Admin Console, whose Incoming
+ * than one: My requests at `#/support/mine`, everybody's, with its New request form at
+ * `#/support/new` (#319), and the Admin Console, whose Incoming
  * tab is at `#/support/incoming` (an admin's), whose Settings tab is at `#/support/settings` (an
  * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
  * else (the user, 10 December 2026). Which are drawn is the server's answer, from
@@ -62,6 +64,7 @@ export function SupportPage({
      screen they cannot have, not even that it exists. */
   const showing: SupportView =
     asked === 'mine' ||
+    asked === 'new' ||
     (asked === 'incoming' && views?.incoming === true) ||
     (asked === 'settings' && views?.setUp === true) ||
     (asked === 'roles' && views?.manageRoles === true)
@@ -88,7 +91,7 @@ export function SupportPage({
         name={`${me.firstName} ${me.lastName}`}
         initials={initials}
         consoles={consoles}
-        here={showing === 'mine' ? 'requests' : 'admin'}
+        here={showing === 'mine' || showing === 'new' ? 'requests' : 'admin'}
       />
 
       <main className="support-page">
@@ -100,6 +103,8 @@ export function SupportPage({
             the console an admin opens on. */}
         {views === undefined ? null : showing === 'mine' ? (
           <MyRequests />
+        ) : showing === 'new' ? (
+          <NewRequest initials={initials} onSignedOut={onSignedOut} />
         ) : (
           <AdminConsole views={views} showing={showing} onSignedOut={onSignedOut} />
         )}
@@ -108,11 +113,19 @@ export function SupportPage({
   );
 }
 
-/** Where My requests will be (#321). */
+/**
+ * Where My requests will be (#321). The New request button is already where the mockup draws it,
+ * top right (#319).
+ */
 function MyRequests() {
   return (
     <section className="support-panel">
-      <h1 className="support-title">My requests</h1>
+      <div className="support-title-row support-title-split">
+        <h1 className="support-title">My requests</h1>
+        <a className="support-button is-ink support-new" href="#/support/new">
+          <span aria-hidden="true">+</span> New request
+        </a>
+      </div>
       <p className="support-empty">Support is being built. Your requests will open here.</p>
     </section>
   );

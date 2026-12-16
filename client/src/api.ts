@@ -5019,3 +5019,65 @@ export async function changeSupportSettings(
     employeesMaySuggestPriority,
   });
 }
+
+/* ---------------------------------------------------- support new request, #319 */
+
+/** Who is asking, from the portal's own records. Shown on the form, never typed. */
+export interface SupportRequester {
+  employeeId: string;
+  name: string;
+  department: string;
+  email: string;
+  /** Their work mobile, or null where they have given none. */
+  phone: string | null;
+}
+
+/** A request type as the form offers it. */
+export interface SupportOfferedType {
+  id: string;
+  name: string;
+}
+
+/** What the New request form is built from. */
+export interface SupportRequestForm {
+  requester: SupportRequester;
+  /** In the admin's order. Retired ones are not offered. */
+  types: SupportOfferedType[];
+  /**
+   * What the requester may suggest, most urgent first, or null where the admin has turned
+   * suggesting off.
+   */
+  priorities: SupportPriority[] | null;
+}
+
+/** What the form sends. Who is asking is the server's to know, never the form's. */
+export interface SupportNewRequest {
+  requestTypeId: string;
+  title: string;
+  description: string;
+  /** The code suggested, or null for none. */
+  priority: string | null;
+}
+
+/** A request just raised. */
+export interface SupportRaisedRequest {
+  number: string;
+  status: 'NEW';
+  requestType: string;
+}
+
+export async function raiseSupportRequest(
+  newRequest: SupportNewRequest,
+): Promise<SupportRaisedRequest> {
+  return request<SupportRaisedRequest>('POST', '/api/support/requests', newRequest);
+}
+
+/** The longest title a request may have, as the server holds it to (SUP 04). */
+export const SUPPORT_TITLE_LENGTH = 160;
+
+/** The longest description a request may have (the user, 16 December 2026). */
+export const SUPPORT_DESCRIPTION_LENGTH = 5000;
+
+export async function supportRequestForm(): Promise<SupportRequestForm> {
+  return request<SupportRequestForm>('GET', '/api/support/requests/new');
+}
