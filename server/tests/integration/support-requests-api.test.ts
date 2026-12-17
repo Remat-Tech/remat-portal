@@ -370,3 +370,75 @@ describe('a request that cannot be raised', () => {
     expect(response.status).toBe(201);
   });
 });
+
+/* ------------------------------------------------------------- reading one back */
+
+async function glance(number: string, as = people.officer, sysAdmin = false) {
+  return app.send('GET', `/api/support/requests/${number}`, { employeeId: as, sysAdmin });
+}
+
+describe('a request read back by its number, for its confirmation (#320)', () => {
+  it('gives its requester the number, the status and the type, and refuses nobody', async () => {
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+
+    const response = await glance(number);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      number,
+      status: 'NEW',
+      requestType: 'Network / VPN',
+    });
+    expect(denials.entries).toEqual([]);
+  });
+
+  it('says where it stands now, once it has moved on (the user, 17 December 2026)', async () => {
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+    await admin.query(
+      `INSERT INTO support_role (employee_id, role, granted_by) VALUES ($1, 'AGENT', $2)`,
+      [people.teamLead, people.ceo],
+    );
+    await admin.query(
+      `UPDATE support_ticket
+          SET status = 'ASSIGNED', assigned_agent_id = $1, priority_confirmed = true
+        WHERE number = $2`,
+      [people.teamLead, number],
+    );
+
+    expect(((await (await glance(number)).json()) as Raised).status).toBe('ASSIGNED');
+  });
+
+  it('names its type as the admin names it now, retired or not', async () => {
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+    await admin.query(
+      `UPDATE support_request_type SET name = 'Network', retired_at = now()
+        WHERE name = 'Network / VPN'`,
+    );
+
+    expect(((await (await glance(number)).json()) as Raised).requestType).toBe('Network');
+  });
+
+  it('is not found for anybody else, a System Administrator too, as for no request (SUP 65)', async () => {
+    const { number } = (await (await raise(await aRequest())).json()) as Raised;
+
+    const nobodys = await glance(`SUP-${String(YEAR)}-000999`);
+    const colleague = await glance(number, people.teamLead);
+    const sysAdmin = await glance(number, people.ceo, true);
+
+    expect(nobodys.status).toBe(404);
+    expect(colleague.status).toBe(404);
+    expect(sysAdmin.status).toBe(404);
+    const answer = await nobodys.json();
+    expect(await colleague.json()).toEqual(answer);
+    expect(await sysAdmin.json()).toEqual(answer);
+    expect(denials.entries.map((one) => [one.action, one.because])).toEqual([
+      ['seeRequest', 'no such request'],
+      ['seeRequest', 'not their request'],
+      ['seeRequest', 'not their request'],
+    ]);
+  });
+
+  it('leaves the New request form where it was', async () => {
+    expect((await formFor(people.officer)).requester.employeeId).toBe(people.officer);
+  });
+});

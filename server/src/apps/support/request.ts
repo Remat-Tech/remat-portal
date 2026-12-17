@@ -57,11 +57,23 @@ export interface NewRequest {
   priority: string | null;
 }
 
-/** A request just raised, as the confirmation shows it (SUP 06). */
-export interface RaisedRequest {
+/** The seven statuses, fixed rather than kept as data (SUP 17). The database checks the same. */
+export type Status =
+  'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'WAITING_ON_EMPLOYEE' | 'ON_HOLD' | 'RESOLVED' | 'CLOSED';
+
+/**
+ * A request as its confirmation shows it (SUP 06): its number, where it stands now, and what it is
+ * about. #320.
+ */
+export interface RequestAtAGlance {
   number: string;
-  status: 'NEW';
+  status: Status;
   requestType: string;
+}
+
+/** A request just raised: New, always. */
+export interface RaisedRequest extends RequestAtAGlance {
+  status: 'NEW';
 }
 
 /** A form that makes no sense, naming the box to fix. */

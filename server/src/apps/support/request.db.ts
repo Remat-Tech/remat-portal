@@ -7,7 +7,12 @@
 
 import type { Kysely } from 'kysely';
 import type { Database } from '../../core/db/index.js';
-import type { NewRequest, Requester } from './request.js';
+import type { NewRequest, RequestAtAGlance, Requester, Status } from './request.js';
+
+/** A request found by its number, with whose it is, for the policy to ask. */
+export interface NumberedRequest extends RequestAtAGlance {
+  requesterId: string;
+}
 
 export class SupportRequestRepository {
   constructor(private readonly db: Kysely<Database>) {}
@@ -36,6 +41,29 @@ export class SupportRequestRepository {
           department: row.department,
           email: row.work_email,
           phone: row.work_mobile,
+        };
+  }
+
+  /**
+   * The request with this number, as it stands now, or undefined where there is none. Its type is
+   * named as the admin names it today, retired or not. #320.
+   */
+  async byNumber(number: string): Promise<NumberedRequest | undefined> {
+    const row = await this.db
+      .selectFrom('support_ticket as t')
+      .innerJoin('support_request_type as rt', 'rt.id', 't.request_type_id')
+      .select(['t.number', 't.requester_id', 't.status', 'rt.name as request_type'])
+      .where('t.number', '=', number)
+      .executeTakeFirst();
+
+    return row === undefined
+      ? undefined
+      : {
+          number: row.number,
+          requesterId: row.requester_id,
+          /* The column's check holds it to the seven (TDD 4.2). */
+          status: row.status as Status,
+          requestType: row.request_type,
         };
   }
 

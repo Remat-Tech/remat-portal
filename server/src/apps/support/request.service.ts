@@ -1,7 +1,8 @@
 /**
  * Raising a request for technical help: everybody's. #319, Support SRS SUP 01 to SUP 06.
  *
- * Every method asks `supportPolicy.raiseRequest` first.
+ * Raising, and its form, ask `supportPolicy.raiseRequest` first; reading one back by its number
+ * (#320) asks `supportPolicy.seeRequest`.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
@@ -11,9 +12,10 @@ import {
   InvalidSupportRequest,
   type RaisedRequest,
   readNewRequest,
+  type RequestAtAGlance,
   type RequestForm,
 } from './request.js';
-import type { SupportRequestRepository } from './request.db.js';
+import type { NumberedRequest, SupportRequestRepository } from './request.db.js';
 import type { SupportSetupRepository } from './setup.db.js';
 
 export class RequestService {
@@ -85,5 +87,22 @@ export class RequestService {
     });
 
     return { number, status: 'NEW', requestType: type.name };
+  }
+
+  /**
+   * One request by its number, as its confirmation shows it, so that a refresh shows the page again
+   * rather than raising it twice (#320). The status is as it stands now (the user, 17 December
+   * 2026). Not found for any request that is not the actor's to see, as for one that does not exist
+   * (SUP 65).
+   */
+  async glance(actor: Actor, number: string): Promise<RequestAtAGlance> {
+    const found = await this.requests.byNumber(number);
+
+    this.guard.enforce(supportPolicy.seeRequest(actor, number, found?.requesterId ?? null));
+
+    /* The policy lets through only a request that was found. Whose it is stays here. */
+    const seen = found as NumberedRequest;
+
+    return { number: seen.number, status: seen.status, requestType: seen.requestType };
   }
 }

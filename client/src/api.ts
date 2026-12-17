@@ -5059,11 +5059,31 @@ export interface SupportNewRequest {
   priority: string | null;
 }
 
-/** A request just raised. */
-export interface SupportRaisedRequest {
+/** The seven statuses, fixed (SUP 17). */
+export type SupportStatus =
+  'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'WAITING_ON_EMPLOYEE' | 'ON_HOLD' | 'RESOLVED' | 'CLOSED';
+
+/** A request as its confirmation shows it: where it stands now, and what it is about. #320. */
+export interface SupportRequestAtAGlance {
   number: string;
-  status: 'NEW';
+  status: SupportStatus;
   requestType: string;
+}
+
+/** A request just raised: New, always. */
+export interface SupportRaisedRequest extends SupportRequestAtAGlance {
+  status: 'NEW';
+}
+
+/**
+ * One request by its number, so a refresh of its confirmation shows it again rather than raising
+ * it twice (#320). Not found for anybody but its requester, as for no request at all (SUP 65).
+ */
+export async function supportRequestAtAGlance(number: string): Promise<SupportRequestAtAGlance> {
+  return request<SupportRequestAtAGlance>(
+    'GET',
+    `/api/support/requests/${encodeURIComponent(number)}`,
+  );
 }
 
 export async function raiseSupportRequest(

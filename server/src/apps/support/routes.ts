@@ -99,6 +99,15 @@ function requestRoutes(routes: Router, requests: RequestService): void {
     '/support/requests',
     answer((request, response) => requests.raise(actorOf(response), request.body), 201),
   );
+
+  /**
+   * One request by its number, as its confirmation shows it. #320. After `/support/requests/new`,
+   * so that the form is never read as a number.
+   */
+  routes.get(
+    '/support/requests/:number',
+    answer((request, response) => requests.glance(actorOf(response), paramOf(request, 'number'))),
+  );
 }
 
 /**

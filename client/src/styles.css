@@ -11705,6 +11705,116 @@ a.support-button {
   color: var(--sp-ink-soft);
 }
 
+/* The confirmation once a request is in, #320: a panel in the middle as the mockup draws it, the
+   number in a dark chip like a ticket stub, and a dashed tear line under it. */
+.support-confirm {
+  max-width: 40rem;
+  margin: 1.5rem auto 0;
+  padding: 2.75rem 3rem 3rem;
+}
+
+@media (max-width: 40rem) {
+  .support-confirm {
+    margin-top: 0.5rem;
+    padding: 1.75rem 1.25rem 2rem;
+  }
+}
+
+.support-eyebrow {
+  margin: 0 0 1rem;
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* The mockup draws this title larger than the other screens'. */
+.support-confirm .support-title {
+  margin-bottom: 1.25rem;
+  font-size: 2.5rem;
+}
+
+.support-ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.7rem 1.2rem;
+  border-radius: 0.65rem;
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+  font-family: var(--face-figure);
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.support-ticket-icon {
+  flex: none;
+  width: 1.15rem;
+  height: 0.95rem;
+  color: var(--brand-sky);
+}
+
+.support-perforation {
+  height: 0;
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--sp-ink-soft) 30%, transparent);
+}
+
+/* What the request now is: small cards side by side, a label over its value. */
+.support-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.support-fact {
+  min-width: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+  overflow-wrap: break-word;
+}
+
+.support-fact dt {
+  margin: 0 0 0.2rem;
+  color: var(--sp-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.support-fact dd {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* What happens next, then where to go from here: the way out filled, the way back outlined. */
+.support-confirm-next {
+  margin: 1.5rem 0 0;
+  color: var(--sp-ink-soft);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.support-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.support-confirm-actions .support-button {
+  padding: 0.7rem 1.4rem;
+  font-size: 0.95rem;
+}
+
 /* Who is asking, from the portal: a line of text in a card, nothing to type in. */
 .support-requester {
   display: flex;

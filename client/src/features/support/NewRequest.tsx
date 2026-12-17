@@ -23,16 +23,18 @@ import { InfoTip } from '../clients/ui';
  */
 export function NewRequest({
   initials,
+  onRaised,
   onSignedOut,
 }: {
   /** The signed-in person's, as the bar shows them: the requester is always them. */
   initials: string;
+  /** The request is in: the confirmation takes the form's place (#320). */
+  onRaised: (raised: SupportRaisedRequest) => void;
   onSignedOut: () => void;
 }) {
   const [form, setForm] = useState<SupportRequestForm | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [loading, setLoading] = useState(false);
-  const [raised, setRaised] = useState<SupportRaisedRequest | undefined>(undefined);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -72,32 +74,18 @@ export function NewRequest({
         <Notice problem={problem} retrying={loading} onRetry={load} />
       )}
 
-      {raised !== undefined ? (
-        <Raised raised={raised} />
-      ) : form === undefined ? null : (
+      {form === undefined ? null : (
         <>
           <RequestingAs requester={form.requester} initials={initials} />
           <RequestFields
             types={form.types}
             priorities={form.priorities}
-            onRaised={setRaised}
+            onRaised={onRaised}
             onSignedOut={onSignedOut}
           />
         </>
       )}
     </section>
-  );
-}
-
-/**
- * The request just raised. Until #320's confirmation page, which takes its place: the number, so
- * nothing is lost.
- */
-function Raised({ raised }: { raised: SupportRaisedRequest }) {
-  return (
-    <p className="support-empty" role="status">
-      Request <strong>{raised.number}</strong> is in, as New.
-    </p>
   );
 }
 
