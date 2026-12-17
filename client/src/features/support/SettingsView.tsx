@@ -355,7 +355,8 @@ function Priorities({ priorities, change }: { priorities: SupportPriority[]; cha
         <InfoTip
           about="priorities"
           text={
-            'The form shows each meaning beside its priority, so that somebody can tell which to ' +
+            'The form shows each meaning behind an (i) by its priority, so that somebody can tell ' +
+            'which to ' +
             `suggest. Up to ${String(SUPPORT_MEANING_LENGTH)} characters each. The four ` +
             'priorities and their order are fixed.'
           }

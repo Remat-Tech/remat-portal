@@ -17,7 +17,7 @@ export function AdminConsole({
   onSignedOut,
 }: {
   views: SupportViews;
-  showing: Exclude<SupportView, 'mine'>;
+  showing: Exclude<SupportView, 'mine' | 'new'>;
   onSignedOut: () => void;
 }) {
   return (

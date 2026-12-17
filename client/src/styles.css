@@ -11398,6 +11398,25 @@ body:has(.support) {
   }
 }
 
+/* An (i) tip opens under the row its icon is in, from that row's left edge, rather than from the
+   icon, so it never runs off a phone's screen and makes the page scroll sideways (the user,
+   16 December 2026). Clients' own tips are left as they are. */
+.support .clients-info {
+  position: static;
+}
+
+.support-title-row,
+.support-label-row,
+.support-row,
+.support-priorities legend {
+  position: relative;
+}
+
+.support .clients-info-tip {
+  left: 0;
+  max-width: min(22rem, 100%);
+}
+
 .support :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -11637,6 +11656,320 @@ button.support-pill {
 
 .support-title-row .support-title {
   margin: 0;
+}
+
+/* A title with its one action at the far end, as My requests has New request. */
+.support-title-split {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+a.support-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-decoration: none;
+}
+
+.support-new {
+  padding: 0.7rem 1.4rem;
+  font-size: 0.95rem;
+}
+
+/* The New request form, #319: a narrower panel in the middle, as the mockup draws it. */
+.support-form-panel {
+  max-width: 38rem;
+  margin: 0 auto;
+}
+
+.support-back {
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.support-back:hover {
+  text-decoration: underline;
+}
+
+.support-form-panel .support-title {
+  margin-bottom: 0.5rem;
+}
+
+.support-intro {
+  margin: 0 0 1.25rem;
+  color: var(--sp-ink-soft);
+}
+
+/* The confirmation once a request is in, #320: a panel in the middle as the mockup draws it, the
+   number in a dark chip like a ticket stub, and a dashed tear line under it. */
+.support-confirm {
+  max-width: 40rem;
+  margin: 1.5rem auto 0;
+  padding: 2.75rem 3rem 3rem;
+}
+
+@media (max-width: 40rem) {
+  .support-confirm {
+    margin-top: 0.5rem;
+    padding: 1.75rem 1.25rem 2rem;
+  }
+}
+
+.support-eyebrow {
+  margin: 0 0 1rem;
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* The mockup draws this title larger than the other screens'. */
+.support-confirm .support-title {
+  margin-bottom: 1.25rem;
+  font-size: 2.5rem;
+}
+
+.support-ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.7rem 1.2rem;
+  border-radius: 0.65rem;
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+  font-family: var(--face-figure);
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.support-ticket-icon {
+  flex: none;
+  width: 1.15rem;
+  height: 0.95rem;
+  color: var(--brand-sky);
+}
+
+.support-perforation {
+  height: 0;
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--sp-ink-soft) 30%, transparent);
+}
+
+/* What the request now is: small cards side by side, a label over its value. */
+.support-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.support-fact {
+  min-width: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+  overflow-wrap: break-word;
+}
+
+.support-fact dt {
+  margin: 0 0 0.2rem;
+  color: var(--sp-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.support-fact dd {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* What happens next, then where to go from here: the way out filled, the way back outlined. */
+.support-confirm-next {
+  margin: 1.5rem 0 0;
+  color: var(--sp-ink-soft);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.support-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.support-confirm-actions .support-button {
+  padding: 0.7rem 1.4rem;
+  font-size: 0.95rem;
+}
+
+/* Who is asking, from the portal: a line of text in a card, nothing to type in. */
+.support-requester {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  margin: 0 0 1.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+}
+
+.support-requester-avatar {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 0.95rem;
+}
+
+.support-requester-text {
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  /* Only a name too long for a phone breaks inside a word; an email breaks after its @. */
+  overflow-wrap: break-word;
+}
+
+.support-requester-text p {
+  margin: 0;
+}
+
+.support-requester-name {
+  margin-bottom: 0.1rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.support-form {
+  display: grid;
+  gap: 1.1rem;
+}
+
+select.support-input {
+  cursor: pointer;
+}
+
+/* The priority to suggest: a card for each, two to a row, one where the screen is narrow. */
+.support-priorities {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.support-priorities legend {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+}
+
+.support-priority-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+@media (max-width: 34rem) {
+  .support-priority-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Positioned, so its (i) tip opens under the card. */
+.support-priority-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+  font-size: 0.875rem;
+}
+
+/* Its (i) is at the card's end, so its tip opens from there, pointing up at it. */
+.support .support-priority-card .clients-info-tip {
+  right: 0;
+  left: auto;
+}
+
+.support-priority-card .clients-info-tip::before {
+  right: 0.85rem;
+  left: auto;
+}
+
+/* The radio and the name: the whole card but the (i) chooses it. */
+.support-priority-choice {
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.4rem;
+  cursor: pointer;
+}
+
+.support-priority-choice input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.support-priority-card.is-chosen {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.support-submit {
+  width: 100%;
+  padding: 0.85rem 1.5rem;
+  font-size: 0.95rem;
+}
+
+/* Under a box: what is wrong with it, at the start, and how much of its limit is used, at the
+   end. */
+.support-field-under {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.3rem;
+}
+
+.support-field-under .support-count {
+  flex: none;
+  margin-left: auto;
+  margin-right: 0;
+}
+
+.support-field-error {
+  margin: 0;
+  color: var(--sp-warn);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.support-priorities .support-field-error {
+  margin-top: 0.4rem;
+}
+
+.support-form-field.has-error .support-input {
+  border-color: var(--sp-warn);
+  box-shadow: 0 0 0 1px var(--sp-warn);
 }
 
 /* The small capitals over a list, as "Unrouted · most urgent and oldest first" is drawn. */

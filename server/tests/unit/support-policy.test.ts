@@ -68,6 +68,32 @@ describe('the roles screen', () => {
   });
 });
 
+describe('raising a request', () => {
+  it.each(CASES)('is for $label as a person, whatever they hold (#319)', ({ name, actor }) => {
+    expect(supportPolicy.raiseRequest(actor).allowed).toBe(name !== 'the system');
+  });
+});
+
+describe('one request, read by its number', () => {
+  it.each(CASES)('is for $label only as its requester, so far (#320)', ({ name, actor }) => {
+    expect(supportPolicy.seeRequest(actor, 'SUP-2026-000001', '7').allowed).toBe(
+      name !== 'the system',
+    );
+    expect(supportPolicy.seeRequest(actor, 'SUP-2026-000001', '8').allowed).toBe(false);
+  });
+
+  it.each(CASES)('is refused to $label where there is no such request', ({ actor }) => {
+    expect(supportPolicy.seeRequest(actor, 'SUP-2026-000009', null).allowed).toBe(false);
+  });
+
+  it('says nothing to anybody refused, so somebody else’s answers as nobody’s (SUP 65)', () => {
+    const somebody = signedInAs('7', { roles: ['EMPLOYEE'], isManager: false });
+
+    expect(supportPolicy.seeRequest(somebody, 'SUP-2026-000001', '8').told).toBeNull();
+    expect(supportPolicy.seeRequest(somebody, 'SUP-2026-000009', null).told).toBeNull();
+  });
+});
+
 describe('the incoming queue', () => {
   it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
     expect(supportPolicy.workIncoming(actor, { holds }).allowed).toBe(holds.includes('ADMIN'));

@@ -36,6 +36,35 @@ export const supportPolicy = {
   },
 
   /**
+   * Raising a request, and the form for it: everybody's (SUP 62, TDD 12.1). A request is somebody's
+   * own (TDD principle 1), so the system, which is nobody, raises none.
+   */
+  raiseRequest(actor: Actor): Decision {
+    return actor.employeeId !== null
+      ? about.allow(actor, 'raiseRequest')
+      : about.refuse(actor, 'raiseRequest', null, 'not a person');
+  },
+
+  /**
+   * Reading one request by its number. So far its requester's alone, for the confirmation once it
+   * is raised (#320); the agent it is assigned to and an admin join when their screens are built
+   * (SUP 64, TDD 12.1).
+   *
+   * `requesterId` is null where no request has that number. Refused without a word either way, so
+   * that a number that is somebody else's answers exactly as one that is nobody's: not found, never
+   * not allowed, and nobody learns that a colleague asked for help (SUP 65).
+   */
+  seeRequest(actor: Actor, number: string, requesterId: string | null): Decision {
+    if (requesterId === null) {
+      return about.refuse(actor, 'seeRequest', number, 'no such request');
+    }
+
+    return actor.employeeId === requesterId
+      ? about.allow(actor, 'seeRequest', number)
+      : about.refuse(actor, 'seeRequest', number, 'not their request');
+  },
+
+  /**
    * Granting and ending the two roles (SUP 63). A portal System Administrator's, the holder
    * decided in SRS open item 1, following clients (TDD 17 item 1); a person, not the system,
    * so that every grant names who made it.

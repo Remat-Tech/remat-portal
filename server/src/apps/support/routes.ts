@@ -14,6 +14,7 @@ import { accessOf, viewsOf } from './access.js';
 import type { Grant } from './role.js';
 import type { SupportRoleRepository } from './role.db.js';
 import type { RoleService, RolesScreen } from './role.service.js';
+import type { RequestService } from './request.service.js';
 import type { SetupService } from './setup.service.js';
 
 export interface SupportRoutes {
@@ -23,9 +24,11 @@ export interface SupportRoutes {
   roles: RoleService;
   /** #318. Request types, priorities and their settings. An admin's. */
   setup?: SetupService;
+  /** #319. Raising a request. Everybody's. */
+  requests?: RequestService;
 }
 
-export function supportRoutes({ grants, roles, setup }: SupportRoutes): Router {
+export function supportRoutes({ grants, roles, setup, requests }: SupportRoutes): Router {
   const routes = Router();
 
   /** Which parts of support this person has, so the screen draws only those. */
@@ -76,7 +79,35 @@ export function supportRoutes({ grants, roles, setup }: SupportRoutes): Router {
     setupRoutes(routes, setup);
   }
 
+  if (requests !== undefined) {
+    requestRoutes(routes, requests);
+  }
+
   return routes;
+}
+
+/** Raising a request, under `/support/requests` (TDD 11). #319. */
+function requestRoutes(routes: Router, requests: RequestService): void {
+  /** What the New request form is built from. */
+  routes.get(
+    '/support/requests/new',
+    answer((_request, response) => requests.form(actorOf(response))),
+  );
+
+  /** Raises a request: `{ requestTypeId, title, description, priority? }` (SUP 06). */
+  routes.post(
+    '/support/requests',
+    answer((request, response) => requests.raise(actorOf(response), request.body), 201),
+  );
+
+  /**
+   * One request by its number, as its confirmation shows it. #320. After `/support/requests/new`,
+   * so that the form is never read as a number.
+   */
+  routes.get(
+    '/support/requests/:number',
+    answer((request, response) => requests.glance(actorOf(response), paramOf(request, 'number'))),
+  );
 }
 
 /**

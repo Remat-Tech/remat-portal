@@ -68,6 +68,30 @@ export class SupportSetupRepository {
     return inFormOrder(rows.map(typeFrom));
   }
 
+  /**
+   * The priorities an employee may suggest on the form, most urgent first, or null where the admin
+   * has said they may not (SUP 05, SUP 52).
+   */
+  async suggestablePriorities(): Promise<Priority[] | null> {
+    const settings = await this.db
+      .selectFrom('support_settings')
+      .select('employee_may_suggest_priority')
+      .executeTakeFirstOrThrow();
+
+    if (!settings.employee_may_suggest_priority) {
+      return null;
+    }
+
+    const rows = await this.db
+      .selectFrom('support_priority')
+      .selectAll()
+      .where('retired_at', 'is', null)
+      .orderBy('rank')
+      .execute();
+
+    return rows.map(priorityFrom);
+  }
+
   async findType(id: string): Promise<RequestType | undefined> {
     const row = await this.db
       .selectFrom('support_request_type')
