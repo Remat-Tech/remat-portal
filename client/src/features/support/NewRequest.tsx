@@ -460,7 +460,7 @@ function Field({
 }
 
 /** An email that may break onto a second line after its @, and nowhere else. */
-function breakableEmail(email: string): ReactNode {
+export function breakableEmail(email: string): ReactNode {
   const at = email.indexOf('@');
 
   return at === -1 ? (

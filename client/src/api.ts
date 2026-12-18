@@ -5070,6 +5070,35 @@ export interface SupportRequestAtAGlance {
   requestType: string;
 }
 
+/** One of the asker's own requests, as a row of My requests shows it. #321. */
+export interface SupportMyRequest {
+  number: string;
+  title: string;
+  requestType: string;
+  /** Confirmed, else suggested, else null: nobody chose one yet. */
+  priority: string | null;
+  status: SupportStatus;
+  createdAt: string;
+  /** The latest public message, or when it was raised. */
+  updatedAt: string;
+  /** Public messages from somebody else since they last read it. */
+  unread: number;
+  /** The agent's first name while it waits on them; null otherwise. */
+  waitingOn: string | null;
+  /** What was done, while it is Resolved; null otherwise. */
+  resolution: string | null;
+}
+
+/** My requests: who is asking, from the portal, and their requests, newest first. */
+export interface SupportMyRequests {
+  requester: SupportRequester;
+  requests: SupportMyRequest[];
+}
+
+export async function supportMyRequests(): Promise<SupportMyRequests> {
+  return request<SupportMyRequests>('GET', '/api/support/requests/mine');
+}
+
 /** A request just raised: New, always. */
 export interface SupportRaisedRequest extends SupportRequestAtAGlance {
   status: 'NEW';

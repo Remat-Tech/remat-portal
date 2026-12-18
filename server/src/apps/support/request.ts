@@ -71,6 +71,37 @@ export interface RequestAtAGlance {
   requestType: string;
 }
 
+/**
+ * One of the requester's own requests, as a row of My requests shows it. #321, TDD 7.
+ */
+export interface MyRequest {
+  number: string;
+  title: string;
+  requestType: string;
+  /**
+   * The confirmed priority's label; before the admin confirms one, the one suggested; null where
+   * none was suggested, since the Low stored until then is nobody's choice (the user, 18 December
+   * 2026).
+   */
+  priority: string | null;
+  status: Status;
+  createdAt: Date;
+  /** The latest public message's time, or when it was raised where there is none (TDD 7). */
+  updatedAt: Date;
+  /** Public messages from somebody else since the requester last read it (SUP 42). */
+  unread: number;
+  /** The agent's first name while it waits on the requester, for the banner; null otherwise. */
+  waitingOn: string | null;
+  /** What was done, while it is Resolved; null otherwise. */
+  resolution: string | null;
+}
+
+/** My requests: who is asking, from the portal, and every request they raised, newest first. */
+export interface MyRequests {
+  requester: Requester;
+  requests: MyRequest[];
+}
+
 /** A request just raised: New, always. */
 export interface RaisedRequest extends RequestAtAGlance {
   status: 'NEW';

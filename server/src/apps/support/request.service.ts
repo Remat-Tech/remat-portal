@@ -2,14 +2,15 @@
  * Raising a request for technical help: everybody's. #319, Support SRS SUP 01 to SUP 06.
  *
  * Raising, and its form, ask `supportPolicy.raiseRequest` first; reading one back by its number
- * (#320) asks `supportPolicy.seeRequest`.
+ * (#320) asks `supportPolicy.seeRequest`; My requests (#321) asks `supportPolicy.seeOwnRequests`.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
 import type { Guard } from '../../core/auth/policy.js';
-import { supportPolicy } from './policy.js';
+import { messagesShownTo, supportPolicy } from './policy.js';
 import {
   InvalidSupportRequest,
+  type MyRequests,
   type RaisedRequest,
   readNewRequest,
   type RequestAtAGlance,
@@ -87,6 +88,28 @@ export class RequestService {
     });
 
     return { number, status: 'NEW', requestType: type.name };
+  }
+
+  /**
+   * My requests: who is asking, from the portal, and every request they raised, newest first, and
+   * none of anybody else's (SUP 64). #321. Read as the requester, so no internal note counts
+   * towards an update or an unread message (SUP 68).
+   */
+  async mine(actor: Actor): Promise<MyRequests> {
+    this.guard.enforce(supportPolicy.seeOwnRequests(actor));
+
+    /* The policy has let through only a person. */
+    const employeeId = actor.employeeId as string;
+    const [requester, requests] = await Promise.all([
+      this.requests.requester(employeeId),
+      this.requests.mine(employeeId, messagesShownTo('REQUESTER')),
+    ]);
+
+    if (requester === undefined) {
+      throw new Error(`Employee ${employeeId} is signed in but has no record.`);
+    }
+
+    return { requester, requests };
   }
 
   /**

@@ -100,9 +100,15 @@ function requestRoutes(routes: Router, requests: RequestService): void {
     answer((request, response) => requests.raise(actorOf(response), request.body), 201),
   );
 
+  /** My requests: the asker's own, newest first, with who they are (SUP 64). #321. */
+  routes.get(
+    '/support/requests/mine',
+    answer((_request, response) => requests.mine(actorOf(response))),
+  );
+
   /**
-   * One request by its number, as its confirmation shows it. #320. After `/support/requests/new`,
-   * so that the form is never read as a number.
+   * One request by its number, as its confirmation shows it. #320. After `/support/requests/new`
+   * and `/support/requests/mine`, so that neither is ever read as a number.
    */
   routes.get(
     '/support/requests/:number',

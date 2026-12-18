@@ -8,6 +8,7 @@ import {
 } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { AdminConsole } from './AdminConsole';
+import { MyRequests } from './MyRequests';
 import { NewRequest } from './NewRequest';
 import { Submitted } from './Submitted';
 import { type Console, SupportBar } from './SupportBar';
@@ -115,7 +116,7 @@ export function SupportPage({
         {/* Blank while the server is still answering, so My requests does not flash in front of
             the console an admin opens on. */}
         {views === undefined ? null : showing === 'mine' ? (
-          <MyRequests />
+          <MyRequests initials={initials} onSignedOut={onSignedOut} />
         ) : showing === 'new' ? (
           <NewRequest
             initials={initials}
@@ -132,24 +133,6 @@ export function SupportPage({
         )}
       </main>
     </div>
-  );
-}
-
-/**
- * Where My requests will be (#321). The New request button is already where the mockup draws it,
- * top right (#319).
- */
-function MyRequests() {
-  return (
-    <section className="support-panel">
-      <div className="support-title-row support-title-split">
-        <h1 className="support-title">My requests</h1>
-        <a className="support-button is-ink support-new" href="#/support/new">
-          <span aria-hidden="true">+</span> New request
-        </a>
-      </div>
-      <p className="support-empty">Support is being built. Your requests will open here.</p>
-    </section>
   );
 }
 
