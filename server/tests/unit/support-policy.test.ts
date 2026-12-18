@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Actor, signedInAs, theSystem } from '../../src/core/auth/actor.js';
 import { Guard } from '../../src/core/auth/policy.js';
 import { visibleApps } from '../../src/core/portal/app-visibility.js';
-import { supportPolicy } from '../../src/apps/support/policy.js';
+import { messagesShownTo, supportPolicy } from '../../src/apps/support/policy.js';
 import { SUPPORT_ROLES, type SupportRole } from '../../src/apps/support/role.js';
 import { supportVisibility } from '../../src/apps/support/visibility.js';
 import { recordingDenials } from '../support/recording-denials.js';
@@ -71,6 +71,16 @@ describe('the roles screen', () => {
 describe('raising a request', () => {
   it.each(CASES)('is for $label as a person, whatever they hold (#319)', ({ name, actor }) => {
     expect(supportPolicy.raiseRequest(actor).allowed).toBe(name !== 'the system');
+  });
+});
+
+describe('my requests', () => {
+  it.each(CASES)('is for $label as a person, whatever they hold (#321)', ({ name, actor }) => {
+    expect(supportPolicy.seeOwnRequests(actor).allowed).toBe(name !== 'the system');
+  });
+
+  it('shows somebody reading as the requester public messages only (SUP 68)', () => {
+    expect(messagesShownTo('REQUESTER')).toEqual(['PUBLIC']);
   });
 });
 

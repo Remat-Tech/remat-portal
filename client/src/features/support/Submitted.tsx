@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  isNotSignedIn,
-  type SupportRequestAtAGlance,
-  type SupportStatus,
-  supportRequestAtAGlance,
-} from '../../api';
+import { isNotSignedIn, type SupportRequestAtAGlance, supportRequestAtAGlance } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
+import { statusForTheRequester } from './status';
 
 /**
  * The confirmation once a request is in, from the user's mockup: everybody's. #320, Support
@@ -90,7 +86,9 @@ function Confirmation({ request }: { request: SupportRequestAtAGlance }) {
       <dl className="support-facts">
         <div className="support-fact">
           <dt>Status</dt>
-          <dd>{STATUS_LABEL[request.status]}</dd>
+          {/* Where it stands now, which need not be New (the user, 17 December 2026), in the
+              requester's words (#321). */}
+          <dd>{statusForTheRequester(request.status)}</dd>
         </div>
         <div className="support-fact">
           <dt>Type</dt>
@@ -115,20 +113,6 @@ function Confirmation({ request }: { request: SupportRequestAtAGlance }) {
     </section>
   );
 }
-
-/**
- * Each status as SRS SUP 17 names it. A refresh shows where the request stands now, which need not
- * be New (the user, 17 December 2026).
- */
-const STATUS_LABEL: Record<SupportStatus, string> = {
-  NEW: 'New',
-  ASSIGNED: 'Assigned',
-  IN_PROGRESS: 'In Progress',
-  WAITING_ON_EMPLOYEE: 'Waiting on Employee',
-  ON_HOLD: 'On Hold',
-  RESOLVED: 'Resolved',
-  CLOSED: 'Closed',
-};
 
 /** A ticket, as the mockup draws beside the number. */
 function TicketIcon() {

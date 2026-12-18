@@ -11365,6 +11365,11 @@ button.linkish.file-name {
   --sp-go: linear-gradient(120deg, #0796dd, #0b3d8c);
   --sp-go-ink: var(--brand-white);
   --sp-warn: #b3261e;
+  /* Waiting on you: the request's move is theirs. #321. */
+  --sp-gold: #8a6a00;
+  /* A new reply. */
+  --sp-new: #1f8a3e;
+  --sp-new-ink: var(--brand-white);
 
   min-height: 100vh;
   background: var(--sp-page);
@@ -11383,6 +11388,9 @@ button.linkish.file-name {
     --sp-solid: #eef0f4;
     --sp-solid-ink: #151412;
     --sp-warn: #f2b8b5;
+    --sp-gold: #e2c25a;
+    --sp-new: #4cc46e;
+    --sp-new-ink: #0c1a10;
   }
 }
 
@@ -11813,6 +11821,301 @@ a.support-button {
 .support-confirm-actions .support-button {
   padding: 0.7rem 1.4rem;
   font-size: 0.95rem;
+}
+
+/* My requests, #321: the profile card on the left, the list on the right, as the mockup draws
+   them; on a phone the card sits above the list (the user, 18 December 2026). */
+.support-mine {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+@media (max-width: 52rem) {
+  .support-mine {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+.support-profile {
+  padding: 1.75rem 1.5rem;
+  overflow-wrap: break-word;
+}
+
+.support-profile-avatar {
+  width: 4.25rem;
+  height: 4.25rem;
+  margin-bottom: 1rem;
+  font-size: 1.3rem;
+}
+
+.support-profile-name {
+  margin: 0;
+  font-family: var(--face-display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.support-profile-department {
+  margin: 0.2rem 0 0;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--sp-panel-line);
+  color: var(--sp-ink-soft);
+  font-family: var(--face-figure);
+  font-size: 0.8rem;
+}
+
+.support-profile-facts {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+}
+
+.support-profile-facts dt {
+  color: var(--sp-ink-soft);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.support-profile-facts dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.95rem;
+}
+
+.support-profile-source {
+  margin: 1rem 0 0;
+  color: var(--sp-ink-soft);
+  font-size: 0.8rem;
+}
+
+.support-profile-skeleton {
+  height: 19rem;
+  border-radius: 1.75rem;
+}
+
+/* The filters on the left, the search on the right. */
+.support-mine-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.support-filters {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.support-filter {
+  padding: 0.45rem 1.05rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 999px;
+  background: var(--sp-card);
+  color: var(--sp-ink-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.support-filter:hover {
+  color: var(--sp-ink);
+}
+
+.support-filter[aria-pressed='true'] {
+  border-color: var(--sp-solid);
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+}
+
+.support-search {
+  flex: 0 1 20rem;
+  border-radius: 999px;
+}
+
+@media (max-width: 40rem) {
+  .support-search {
+    flex-basis: 100%;
+  }
+}
+
+/* A request waiting on them, said at the top with the way to answer it. */
+.support-banners {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.support-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+}
+
+.support-banner p {
+  flex: 1;
+  margin: 0;
+}
+
+.support-banner a {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.support-banner-mark {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 0.35rem;
+  background: var(--sp-go);
+}
+
+/* A request number never breaks at its hyphens. */
+.support-number {
+  font-family: var(--face-figure);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+/* The requests: a card each, the whole card the way in. */
+.support-requests {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-request {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.95rem 1.1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.9rem;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  text-decoration: none;
+}
+
+.support-request:hover {
+  border-color: var(--sp-ink-soft);
+}
+
+.support-request.is-waiting {
+  border: 1.5px solid var(--sp-gold);
+}
+
+.support-request-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.support-request-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.support-request-text .support-number {
+  color: var(--sp-ink-soft);
+  font-size: 0.75rem;
+}
+
+.support-request-title {
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+
+.support-request-when {
+  color: var(--sp-ink-soft);
+  font-size: 0.85rem;
+}
+
+.support-request-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.support-facet,
+.support-status {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 999px;
+  background: var(--sp-panel);
+  color: var(--sp-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* New in the blues, Waiting on you outlined in gold, Resolved in ink, the rest grey, and Closed
+   quieter still (the user, 18 December 2026). */
+.support-status.is-new {
+  border-color: transparent;
+  background: var(--sp-go);
+  color: var(--sp-go-ink);
+}
+
+.support-status.is-waiting-on-employee {
+  border: 1.5px solid var(--sp-gold);
+  background: transparent;
+  color: var(--sp-gold);
+}
+
+.support-status.is-resolved {
+  border-color: var(--sp-solid);
+  background: var(--sp-solid);
+  color: var(--sp-solid-ink);
+}
+
+.support-status.is-closed {
+  background: transparent;
+  color: var(--sp-ink-soft);
+}
+
+.support-unread {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--sp-new);
+  color: var(--sp-new-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* What was done, once Resolved. */
+.support-done {
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--sp-panel);
+  font-size: 0.9rem;
+}
+
+.support-request-skeleton {
+  height: 4.75rem;
+  border-radius: 0.9rem;
 }
 
 /* Who is asking, from the portal: a line of text in a card, nothing to type in. */

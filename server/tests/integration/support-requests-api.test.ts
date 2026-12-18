@@ -442,3 +442,185 @@ describe('a request read back by its number, for its confirmation (#320)', () =>
     expect((await formFor(people.officer)).requester.employeeId).toBe(people.officer);
   });
 });
+
+/* ------------------------------------------------------------------ my requests */
+
+interface Mine {
+  requester: Form['requester'];
+  requests: {
+    number: string;
+    title: string;
+    requestType: string;
+    priority: string | null;
+    status: string;
+    createdAt: string;
+    updatedAt: string;
+    unread: number;
+    waitingOn: string | null;
+    resolution: string | null;
+  }[];
+}
+
+async function mine(as = people.officer): Promise<Mine> {
+  const response = await app.send('GET', '/api/support/requests/mine', { employeeId: as });
+  expect(response.status).toBe(200);
+
+  return (await response.json()) as Mine;
+}
+
+async function raised(overrides: Record<string, unknown> = {}, as = people.officer) {
+  return ((await (await raise(await aRequest(overrides), as)).json()) as Raised).number;
+}
+
+/** A message on a request, written straight in, as the conversation (#322) will write it. */
+async function message(
+  number: string,
+  author: string,
+  as: 'EMPLOYEE' | 'AGENT' | 'ADMIN',
+  visibility: 'PUBLIC' | 'INTERNAL' = 'PUBLIC',
+  at = 'now()',
+): Promise<string> {
+  return (
+    await admin.query(
+      `INSERT INTO support_message (ticket_id, author_id, author_as, visibility, body, created_at)
+       SELECT id, $2, $3, $4, 'A message.', ${at} FROM support_ticket WHERE number = $1
+       RETURNING id`,
+      [number, author, as, visibility],
+    )
+  ).rows[0].id;
+}
+
+/** Assigns a request to the team lead, as an agent, and moves it on to `status`. */
+async function moveOn(number: string, status: 'ASSIGNED' | 'IN_PROGRESS' | 'WAITING_ON_EMPLOYEE') {
+  await admin.query(
+    `INSERT INTO support_role (employee_id, role, granted_by) VALUES ($1, 'AGENT', $2)
+     ON CONFLICT DO NOTHING`,
+    [people.teamLead, people.ceo],
+  );
+  await admin.query(
+    `UPDATE support_ticket
+        SET status = 'ASSIGNED', assigned_agent_id = $1, priority_confirmed = true
+      WHERE number = $2`,
+    [people.teamLead, number],
+  );
+  /* One step at a time, as the status graph allows (SUP 18). */
+  if (status !== 'ASSIGNED') {
+    await admin.query(`UPDATE support_ticket SET status = 'IN_PROGRESS' WHERE number = $1`, [
+      number,
+    ]);
+  }
+  if (status === 'WAITING_ON_EMPLOYEE') {
+    await admin.query(
+      `UPDATE support_ticket SET status = 'WAITING_ON_EMPLOYEE' WHERE number = $1`,
+      [number],
+    );
+  }
+}
+
+describe('my requests (#321)', () => {
+  it('names who is asking, from their record, and lists their requests newest first', async () => {
+    const first = await raised({ title: 'First' });
+    const second = await raised({ title: 'Second' });
+
+    const { requester, requests } = await mine();
+
+    expect(requester).toMatchObject({ employeeId: people.officer, name: 'Adwoa Frimpong' });
+    expect(requests.map((one) => one.number)).toEqual([second, first]);
+    expect(requests[0]).toMatchObject({
+      title: 'Second',
+      requestType: 'Network / VPN',
+      priority: 'High',
+      status: 'NEW',
+      unread: 0,
+      waitingOn: null,
+      resolution: null,
+    });
+    expect(requests[0].updatedAt).toBe(requests[0].createdAt);
+    expect(denials.entries).toEqual([]);
+  });
+
+  it('shows nobody else’s requests (SUP 64)', async () => {
+    await raised({}, people.teamLead);
+
+    expect((await mine()).requests).toEqual([]);
+  });
+
+  it('shows the confirmed priority, else the one suggested, else none', async () => {
+    const none = await raised({ priority: null });
+    const suggested = await raised({ priority: 'MEDIUM' });
+    const confirmed = await raised({ priority: 'MEDIUM' });
+    await admin.query(
+      `UPDATE support_ticket SET priority = 'CRITICAL', priority_confirmed = true
+        WHERE number = $1`,
+      [confirmed],
+    );
+
+    const priorities = Object.fromEntries(
+      (await mine()).requests.map((one) => [one.number, one.priority]),
+    );
+
+    expect(priorities).toEqual({ [none]: null, [suggested]: 'Medium', [confirmed]: 'Critical' });
+  });
+
+  it('is last updated at its latest public message, never at an internal note (TDD 7)', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    await message(number, people.teamLead, 'AGENT', 'PUBLIC', `now() + interval '1 hour'`);
+    await message(number, people.teamLead, 'AGENT', 'INTERNAL', `now() + interval '2 hours'`);
+
+    const [one] = (await mine()).requests;
+
+    expect(new Date(one.updatedAt).getTime() - new Date(one.createdAt).getTime()).toBeGreaterThan(
+      59 * 60 * 1000,
+    );
+    expect(new Date(one.updatedAt).getTime() - new Date(one.createdAt).getTime()).toBeLessThan(
+      61 * 60 * 1000,
+    );
+  });
+
+  it('counts public messages from others past where they last read, and no internal note', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    const read = await message(number, people.teamLead, 'AGENT');
+    await message(number, people.officer, 'EMPLOYEE');
+    await message(number, people.teamLead, 'AGENT');
+    await message(number, people.teamLead, 'AGENT');
+    await message(number, people.teamLead, 'AGENT', 'INTERNAL');
+
+    expect((await mine()).requests[0].unread).toBe(4 - 1);
+
+    await admin.query(
+      `INSERT INTO support_read (ticket_id, reader_id, last_message_id)
+       SELECT id, $2, $3 FROM support_ticket WHERE number = $1`,
+      [number, people.officer, read],
+    );
+
+    expect((await mine()).requests[0].unread).toBe(2);
+  });
+
+  it('names the agent while it waits on them, and says what was done once resolved', async () => {
+    const waiting = await raised();
+    await moveOn(waiting, 'WAITING_ON_EMPLOYEE');
+    const resolved = await raised();
+    await admin.query(
+      `UPDATE support_ticket
+          SET status = 'RESOLVED', resolution = 'Re-added the printer.', resolved_by = $1,
+              resolved_as = 'ADMIN', resolved_at = now()
+        WHERE number = $2`,
+      [people.ceo, resolved],
+    );
+
+    const byNumber = Object.fromEntries((await mine()).requests.map((one) => [one.number, one]));
+
+    expect(byNumber[waiting]).toMatchObject({
+      status: 'WAITING_ON_EMPLOYEE',
+      waitingOn: 'Kofi',
+      resolution: null,
+    });
+    expect(byNumber[resolved]).toMatchObject({
+      status: 'RESOLVED',
+      waitingOn: null,
+      resolution: 'Re-added the printer.',
+    });
+  });
+});

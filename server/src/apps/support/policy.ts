@@ -46,6 +46,16 @@ export const supportPolicy = {
   },
 
   /**
+   * My requests: the actor's own, and nobody else's (SUP 64). Everybody's, as a person, since
+   * everybody raises requests (SUP 62). #321.
+   */
+  seeOwnRequests(actor: Actor): Decision {
+    return actor.employeeId !== null
+      ? about.allow(actor, 'seeOwnRequests')
+      : about.refuse(actor, 'seeOwnRequests', null, 'not a person');
+  },
+
+  /**
    * Reading one request by its number. So far its requester's alone, for the confirmation once it
    * is raised (#320); the agent it is assigned to and an admin join when their screens are built
    * (SUP 64, TDD 12.1).
@@ -114,6 +124,20 @@ export const supportPolicy = {
         );
   },
 };
+
+/** Whether a message is for everybody on the request or for agents and admins only (SUP 38). */
+export type MessageVisibility = 'PUBLIC' | 'INTERNAL';
+
+/**
+ * Which messages a reader is shown, for the query's WHERE clause: somebody reading as the
+ * requester sees public ones only, never an internal note (SUP 39, SUP 68, TDD principle 5).
+ * Built here, so no query decides it for itself.
+ */
+export function messagesShownTo(reading: 'REQUESTER'): readonly MessageVisibility[] {
+  void reading;
+
+  return ['PUBLIC'];
+}
 
 /** A portal System Administrator with an employee record: a person, not the system. */
 function isAPersonWhoAdministers(actor: Actor): boolean {

@@ -5,9 +5,10 @@
  * department tables (SRS 1.4), never from what the form sends.
  */
 
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../core/db/index.js';
-import type { NewRequest, RequestAtAGlance, Requester, Status } from './request.js';
+import type { MessageVisibility } from './policy.js';
+import type { MyRequest, NewRequest, RequestAtAGlance, Requester, Status } from './request.js';
 
 /** A request found by its number, with whose it is, for the policy to ask. */
 export interface NumberedRequest extends RequestAtAGlance {
@@ -42,6 +43,72 @@ export class SupportRequestRepository {
           email: row.work_email,
           phone: row.work_mobile,
         };
+  }
+
+  /**
+   * Every request this employee raised, newest first, in one query (TDD 7, My requests), with only
+   * the messages `shown` lets a requester see counted: the last update and the unread count never
+   * know an internal note is there (SUP 68).
+   */
+  async mine(requesterId: string, shown: readonly MessageVisibility[]): Promise<MyRequest[]> {
+    const rows = await this.db
+      .selectFrom('support_ticket as t')
+      .innerJoin('support_request_type as rt', 'rt.id', 't.request_type_id')
+      .innerJoin('support_priority as confirmed', 'confirmed.code', 't.priority')
+      .leftJoin('support_priority as suggested', 'suggested.code', 't.priority_suggested')
+      .leftJoin('employee as agent', 'agent.id', 't.assigned_agent_id')
+      .leftJoin('support_read as r', (join) =>
+        join.onRef('r.ticket_id', '=', 't.id').on('r.reader_id', '=', requesterId),
+      )
+      .select((eb) => [
+        't.number',
+        't.title',
+        'rt.name as request_type',
+        't.status',
+        't.priority_confirmed',
+        'confirmed.label as confirmed_label',
+        'suggested.label as suggested_label',
+        't.created_at',
+        't.resolution',
+        'agent.first_name as agent_first_name',
+        eb
+          .selectFrom('support_message as m')
+          .select((inner) => inner.fn.max('m.created_at').as('at'))
+          .whereRef('m.ticket_id', '=', 't.id')
+          .where('m.visibility', 'in', shown)
+          .as('last_message_at'),
+        eb
+          .selectFrom('support_message as m')
+          .select((inner) => inner.fn.countAll<string>().as('n'))
+          .whereRef('m.ticket_id', '=', 't.id')
+          .where('m.visibility', 'in', shown)
+          .where('m.author_id', '<>', requesterId)
+          /* Past where they last read; nothing read is a position of 0. */
+          .where(sql<boolean>`m.id > coalesce(r.last_message_id, 0)`)
+          .as('unread'),
+      ])
+      .where('t.requester_id', '=', requesterId)
+      .orderBy('t.created_at', 'desc')
+      .orderBy('t.id', 'desc')
+      .execute();
+
+    return rows.map((row) => {
+      /* The column's check holds it to the seven (TDD 4.2). */
+      const status = row.status as Status;
+
+      return {
+        number: row.number,
+        title: row.title,
+        requestType: row.request_type,
+        priority: row.priority_confirmed ? row.confirmed_label : row.suggested_label,
+        status,
+        createdAt: row.created_at,
+        updatedAt: row.last_message_at ?? row.created_at,
+        unread: Number(row.unread ?? 0),
+        waitingOn: status === 'WAITING_ON_EMPLOYEE' ? row.agent_first_name : null,
+        resolution: status === 'RESOLVED' ? row.resolution : null,
+      };
+    });
   }
 
   /**
