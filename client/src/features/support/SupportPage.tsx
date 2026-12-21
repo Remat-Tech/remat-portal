@@ -10,11 +10,13 @@ import { Notice, type Problem, problemFrom } from '../../problem';
 import { AdminConsole } from './AdminConsole';
 import { MyRequests } from './MyRequests';
 import { NewRequest } from './NewRequest';
+import { RequestPage } from './RequestPage';
 import { Submitted } from './Submitted';
 import { type Console, SupportBar } from './SupportBar';
 
 /** What Support is showing. */
-export type SupportView = 'mine' | 'new' | 'submitted' | 'incoming' | 'settings' | 'roles';
+export type SupportView =
+  'mine' | 'new' | 'submitted' | 'requests' | 'incoming' | 'settings' | 'roles';
 
 /**
  * Support, the portal's requests to IT. #317, drawn from the user's mockups.
@@ -24,8 +26,8 @@ export type SupportView = 'mine' | 'new' | 'submitted' | 'incoming' | 'settings'
  *
  * Two consoles so far, each picked from the pill in the middle of the bar by whoever has more
  * than one: My requests at `#/support/mine`, everybody's, with its New request form at
- * `#/support/new` (#319) and the confirmation after it at `#/support/submitted/<number>` (#320),
- * and the Admin Console, whose Incoming
+ * `#/support/new` (#319), the confirmation after it at `#/support/submitted/<number>` (#320) and
+ * each request's own page at `#/support/requests/<number>` (#322); and the Admin Console, whose Incoming
  * tab is at `#/support/incoming` (an admin's), whose Settings tab is at `#/support/settings` (an
  * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
  * else (the user, 10 December 2026). Which are drawn is the server's answer, from
@@ -77,6 +79,7 @@ export function SupportPage({
     asked === 'mine' ||
     asked === 'new' ||
     asked === 'submitted' ||
+    asked === 'requests' ||
     (asked === 'incoming' && views?.incoming === true) ||
     (asked === 'settings' && views?.setUp === true) ||
     (asked === 'roles' && views?.manageRoles === true)
@@ -104,7 +107,12 @@ export function SupportPage({
         initials={initials}
         consoles={consoles}
         here={
-          showing === 'mine' || showing === 'new' || showing === 'submitted' ? 'requests' : 'admin'
+          showing === 'mine' ||
+          showing === 'new' ||
+          showing === 'submitted' ||
+          showing === 'requests'
+            ? 'requests'
+            : 'admin'
         }
       />
 
@@ -128,6 +136,9 @@ export function SupportPage({
           />
         ) : showing === 'submitted' ? (
           <Submitted number={detail ?? ''} raised={raised} onSignedOut={onSignedOut} />
+        ) : showing === 'requests' ? (
+          /* Keyed, so that nothing of one request, such as a reply half written, is ever on another. */
+          <RequestPage key={detail ?? ''} number={detail ?? ''} onSignedOut={onSignedOut} />
         ) : (
           <AdminConsole views={views} showing={showing} onSignedOut={onSignedOut} />
         )}

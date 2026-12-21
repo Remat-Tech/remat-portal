@@ -107,12 +107,32 @@ function requestRoutes(routes: Router, requests: RequestService): void {
   );
 
   /**
-   * One request by its number, as its confirmation shows it. #320. After `/support/requests/new`
+   * One request by its number, with its conversation. #320, #322. After `/support/requests/new`
    * and `/support/requests/mine`, so that neither is ever read as a number.
    */
   routes.get(
     '/support/requests/:number',
-    answer((request, response) => requests.glance(actorOf(response), paramOf(request, 'number'))),
+    answer((request, response) => requests.open(actorOf(response), paramOf(request, 'number'))),
+  );
+
+  /** Replies on a request: `{ body }`. Answers with the request as it now stands. #322. */
+  routes.post(
+    '/support/requests/:number/messages',
+    answer(
+      (request, response) =>
+        requests.reply(actorOf(response), paramOf(request, 'number'), request.body),
+      201,
+    ),
+  );
+
+  /** Marks the conversation read up to a message: `{ messageId }` (SUP 42). #322. */
+  routes.post(
+    '/support/requests/:number/read',
+    answer(
+      (request, response) =>
+        requests.markRead(actorOf(response), paramOf(request, 'number'), request.body),
+      204,
+    ),
   );
 }
 

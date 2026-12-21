@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isNotSignedIn, type SupportRequestAtAGlance, supportRequestAtAGlance } from '../../api';
+import { isNotSignedIn, type SupportRequestAtAGlance, supportRequestPage } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
+import { requestAddress } from './MyRequests';
 import { statusForTheRequester } from './status';
 
 /**
@@ -10,8 +11,9 @@ import { statusForTheRequester } from './status';
  * At `#/support/submitted/<number>`, which the form moves to in its own place once the server has
  * the request, so Back does not return to an emptied form. Straight after submitting it shows the
  * server's answer to the submission; opened any other way, a refresh included, it reads the request
- * back by its number, so nothing is raised twice. Only the requester gets it back: for anybody
- * else the server answers not found, as for a number that is nobody's (SUP 65).
+ * back by its number, so nothing is raised twice. Only its requester is thanked for it: its agent
+ * and an admin, who may open the request (#322), are sent on to it, and for anybody else the
+ * server answers not found, as for a number that is nobody's (SUP 65).
  */
 export function Submitted({
   number,
@@ -32,8 +34,12 @@ export function Submitted({
   const load = useCallback(() => {
     setLoading(true);
 
-    supportRequestAtAGlance(number)
+    supportRequestPage(number)
       .then((found) => {
+        if (found.reading !== 'REQUESTER') {
+          window.location.replace(requestAddress(found.number));
+          return;
+        }
         setReadBack(found);
         setProblem(undefined);
       })

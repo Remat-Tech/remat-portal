@@ -7,12 +7,20 @@
 
 import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../core/db/index.js';
-import type { MessageVisibility } from './policy.js';
-import type { MyRequest, NewRequest, RequestAtAGlance, Requester, Status } from './request.js';
+import type { MessageVisibility, ReadingAs, RequestParties } from './policy.js';
+import {
+  type ConversationMessage,
+  type MyRequest,
+  type NewRequest,
+  type Requester,
+  type RequestPage,
+  type Status,
+  SupportRequestClosed,
+} from './request.js';
 
-/** A request found by its number, with whose it is, for the policy to ask. */
-export interface NumberedRequest extends RequestAtAGlance {
-  requesterId: string;
+/** A request found by its number, with whose it is and who has it, for the policy to ask. */
+export interface NumberedRequest extends RequestParties, Omit<RequestPage, 'reading' | 'messages'> {
+  id: string;
 }
 
 export class SupportRequestRepository {
@@ -119,19 +127,152 @@ export class SupportRequestRepository {
     const row = await this.db
       .selectFrom('support_ticket as t')
       .innerJoin('support_request_type as rt', 'rt.id', 't.request_type_id')
-      .select(['t.number', 't.requester_id', 't.status', 'rt.name as request_type'])
+      .innerJoin('employee as e', 'e.id', 't.requester_id')
+      .innerJoin('support_priority as confirmed', 'confirmed.code', 't.priority')
+      .leftJoin('support_priority as suggested', 'suggested.code', 't.priority_suggested')
+      .select([
+        't.id',
+        't.number',
+        't.requester_id',
+        't.assigned_agent_id',
+        't.status',
+        't.title',
+        't.description',
+        't.priority_confirmed',
+        't.created_at',
+        'rt.name as request_type',
+        'confirmed.label as confirmed_label',
+        'suggested.label as suggested_label',
+        'e.first_name',
+        'e.last_name',
+      ])
       .where('t.number', '=', number)
       .executeTakeFirst();
 
     return row === undefined
       ? undefined
       : {
+          id: row.id,
           number: row.number,
           requesterId: row.requester_id,
+          agentId: row.assigned_agent_id,
           /* The column's check holds it to the seven (TDD 4.2). */
           status: row.status as Status,
           requestType: row.request_type,
+          title: row.title,
+          description: row.description,
+          priority: row.priority_confirmed ? row.confirmed_label : row.suggested_label,
+          createdAt: row.created_at,
+          requester: `${row.first_name} ${row.last_name}`,
         };
+  }
+
+  /**
+   * A request's conversation in time order, as this reader sees it: only the messages `shown`
+   * lets them see, by the query and not after it (SUP 68). #322, TDD 7.
+   */
+  async messages(
+    ticketId: string,
+    readerId: string,
+    shown: readonly MessageVisibility[],
+  ): Promise<ConversationMessage[]> {
+    const rows = await this.db
+      .selectFrom('support_message as m')
+      .innerJoin('employee as e', 'e.id', 'm.author_id')
+      .leftJoin('support_read as r', (join) =>
+        join.onRef('r.ticket_id', '=', 'm.ticket_id').on('r.reader_id', '=', readerId),
+      )
+      .select([
+        'm.id',
+        'm.author_id',
+        'm.body',
+        'm.created_at',
+        'e.first_name',
+        'e.last_name',
+        /* Past where they last read; nothing read is a position of 0. */
+        sql<boolean>`m.id > coalesce(r.last_message_id, 0)`.as('unread'),
+      ])
+      .where('m.ticket_id', '=', ticketId)
+      .where('m.visibility', 'in', shown)
+      .orderBy('m.id')
+      .execute();
+
+    return rows.map((row) => {
+      const mine = row.author_id === readerId;
+
+      return {
+        id: row.id,
+        author: `${row.first_name} ${row.last_name}`,
+        mine,
+        /* Null only where a message is files alone, which none can be before #324. */
+        body: row.body ?? '',
+        at: row.created_at,
+        isNew: row.unread && !mine,
+      };
+    });
+  }
+
+  /**
+   * Adds a public reply. The request is locked while its status is read, so a reply sent as it is
+   * being closed is either in before it closes or refused, never added after.
+   */
+  async reply(ticketId: string, authorId: string, reading: ReadingAs, body: string): Promise<void> {
+    await this.db.transaction().execute(async (on) => {
+      const { status } = await on
+        .selectFrom('support_ticket')
+        .select('status')
+        .where('id', '=', ticketId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+
+      if (status === 'CLOSED') {
+        throw new SupportRequestClosed();
+      }
+
+      await on
+        .insertInto('support_message')
+        .values({
+          ticket_id: ticketId,
+          author_id: authorId,
+          author_as: reading === 'REQUESTER' ? 'EMPLOYEE' : reading,
+          visibility: 'PUBLIC',
+          body,
+        })
+        .execute();
+    });
+  }
+
+  /**
+   * Moves on how far this reader has read, to `messageId` or the last message before it that they
+   * are shown on this request, and never back: a second tab showing less changes nothing (SUP 42).
+   */
+  async readUpTo(
+    ticketId: string,
+    readerId: string,
+    messageId: string,
+    shown: readonly MessageVisibility[],
+  ): Promise<void> {
+    const { last } = await this.db
+      .selectFrom('support_message')
+      .select((eb) => eb.fn.max('id').as('last'))
+      .where('ticket_id', '=', ticketId)
+      .where('visibility', 'in', shown)
+      .where('id', '<=', messageId)
+      .executeTakeFirstOrThrow();
+
+    if (last === null) {
+      return;
+    }
+
+    await this.db
+      .insertInto('support_read')
+      .values({ ticket_id: ticketId, reader_id: readerId, last_message_id: last })
+      .onConflict((on) =>
+        on.columns(['ticket_id', 'reader_id']).doUpdateSet({
+          last_message_id: sql`greatest(support_read.last_message_id, excluded.last_message_id)`,
+        }),
+      )
+      .execute();
   }
 
   /**

@@ -384,10 +384,11 @@ describe('a request read back by its number, for its confirmation (#320)', () =>
     const response = await glance(number);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       number,
       status: 'NEW',
       requestType: 'Network / VPN',
+      reading: 'REQUESTER',
     });
     expect(denials.entries).toEqual([]);
   });
@@ -622,5 +623,307 @@ describe('my requests (#321)', () => {
       waitingOn: null,
       resolution: 'Re-added the printer.',
     });
+  });
+});
+
+/* --------------------------------------------------- one request's conversation */
+
+interface Page {
+  number: string;
+  status: string;
+  requestType: string;
+  title: string;
+  description: string;
+  priority: string | null;
+  createdAt: string;
+  requester: string;
+  reading: string;
+  messages: {
+    id: string;
+    author: string;
+    mine: boolean;
+    body: string;
+    at: string;
+    isNew: boolean;
+  }[];
+}
+
+async function page(number: string, as = people.officer): Promise<Page> {
+  const response = await glance(number, as);
+  expect(response.status).toBe(200);
+
+  return (await response.json()) as Page;
+}
+
+async function reply(number: string, body: unknown, as = people.officer) {
+  return app.send('POST', `/api/support/requests/${number}/messages`, { employeeId: as }, { body });
+}
+
+async function markRead(number: string, messageId: unknown, as = people.officer) {
+  return app.send(
+    'POST',
+    `/api/support/requests/${number}/read`,
+    { employeeId: as },
+    { messageId },
+  );
+}
+
+/** Makes the Chief Executive a support admin: with nothing to do with any request here. */
+async function anAdmin(): Promise<string> {
+  await admin.query(
+    `INSERT INTO support_role (employee_id, role, granted_by) VALUES ($1, 'ADMIN', $1)`,
+    [people.ceo],
+  );
+
+  return people.ceo;
+}
+
+/** Resolves a request, and closes it. */
+async function closeIt(number: string) {
+  await admin.query(
+    `UPDATE support_ticket
+        SET status = 'RESOLVED', resolution = 'Done.', resolved_by = $1, resolved_as = 'ADMIN',
+            resolved_at = now()
+      WHERE number = $2`,
+    [people.ceo, number],
+  );
+  await admin.query(
+    `UPDATE support_ticket SET status = 'CLOSED', closed_at = now(), closed_by_kind = 'ADMIN'
+      WHERE number = $1`,
+    [number],
+  );
+}
+
+async function messagesKept(): Promise<number> {
+  return (await admin.query('SELECT count(*)::int AS n FROM support_message')).rows[0].n;
+}
+
+describe('a request’s page (#322)', () => {
+  it('gives its details and its conversation in time order, own messages marked', async () => {
+    const number = await raised({ priority: 'HIGH' });
+    await moveOn(number, 'IN_PROGRESS');
+    await reply(number, 'Which router do you have?', people.teamLead);
+    await reply(number, 'A TP-Link Archer C6.');
+
+    const seen = await page(number);
+
+    expect(seen).toMatchObject({
+      number,
+      status: 'IN_PROGRESS',
+      requestType: 'Network / VPN',
+      requester: 'Adwoa Frimpong',
+      reading: 'REQUESTER',
+    });
+    expect(seen.title).not.toBe('');
+    expect(seen.description).not.toBe('');
+    expect(Number.isNaN(Date.parse(seen.createdAt))).toBe(false);
+    expect(seen.messages.map(({ author, mine, body }) => [author, mine, body])).toEqual([
+      ['Kofi Boateng', false, 'Which router do you have?'],
+      ['Adwoa Frimpong', true, 'A TP-Link Archer C6.'],
+    ]);
+  });
+
+  it('opens for its agent and an admin too, each as what they are to it (SUP 64)', async () => {
+    const number = await raised();
+    await moveOn(number, 'ASSIGNED');
+    const boss = await anAdmin();
+
+    expect((await page(number, people.teamLead)).reading).toBe('AGENT');
+    expect((await page(number, boss)).reading).toBe('ADMIN');
+    expect(denials.entries).toEqual([]);
+  });
+
+  it('is not found for an agent it is not assigned to, on any of its addresses (SUP 65)', async () => {
+    const number = await raised();
+    const theirs = await raised();
+    /* An agent, but of the other request. */
+    await moveOn(theirs, 'ASSIGNED');
+    const read = await message(number, people.officer, 'EMPLOYEE');
+
+    for (const asked of [number, `SUP-${String(YEAR)}-000999`]) {
+      const answers = [
+        await glance(asked, people.teamLead),
+        await reply(asked, 'Hello?', people.teamLead),
+        await markRead(asked, read, people.teamLead),
+      ];
+
+      for (const one of answers) {
+        expect(one.status).toBe(404);
+        expect(((await one.json()) as { error: string }).error).toBe('NotFound');
+      }
+    }
+    expect(await messagesKept()).toBe(1);
+  });
+
+  it('is not found for an agent whose role has ended, though it is still theirs', async () => {
+    const number = await raised();
+    await moveOn(number, 'ASSIGNED');
+    await admin.query(
+      `UPDATE support_role SET ended_at = now(), ended_by = $1, ended_reason = 'REVOKED'`,
+      [people.ceo],
+    );
+
+    expect((await glance(number, people.teamLead)).status).toBe(404);
+  });
+
+  it('never gives its requester an internal note, admin or not (SUP 39, SUP 68)', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    await message(number, people.teamLead, 'AGENT', 'INTERNAL');
+
+    expect((await page(number)).messages).toEqual([]);
+
+    await admin.query(
+      `INSERT INTO support_role (employee_id, role, granted_by) VALUES ($1, 'ADMIN', $2)`,
+      [people.officer, people.ceo],
+    );
+    expect((await page(number)).messages).toEqual([]);
+  });
+});
+
+describe('a reply (#322)', () => {
+  it('is added as what its author is to the request, public, and answers with the page', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    const boss = await anAdmin();
+
+    const response = await reply(number, '  Still dropping.\nEvery five minutes.  ');
+    await reply(number, 'On it.', people.teamLead);
+    await reply(number, 'Thanks both.', boss);
+
+    expect(response.status).toBe(201);
+    expect((await response.json()) as Page).toMatchObject({
+      number,
+      messages: [{ mine: true, isNew: false, body: 'Still dropping.\nEvery five minutes.' }],
+    });
+    expect(
+      (await admin.query('SELECT author_as, visibility FROM support_message ORDER BY id')).rows,
+    ).toEqual([
+      { author_as: 'EMPLOYEE', visibility: 'PUBLIC' },
+      { author_as: 'AGENT', visibility: 'PUBLIC' },
+      { author_as: 'ADMIN', visibility: 'PUBLIC' },
+    ]);
+  });
+
+  it('goes through though the request has moved on, and shows where it stands now', async () => {
+    const number = await raised();
+    await moveOn(number, 'WAITING_ON_EMPLOYEE');
+
+    const now = (await (await reply(number, 'Here it is.')).json()) as Page;
+
+    /* A reply moves nothing: the agent does (SRS section 5). */
+    expect(now.status).toBe('WAITING_ON_EMPLOYEE');
+  });
+
+  it('can be sent while the request is Resolved', async () => {
+    const number = await raised();
+    await admin.query(
+      `UPDATE support_ticket
+          SET status = 'RESOLVED', resolution = 'Done.', resolved_by = $1, resolved_as = 'ADMIN',
+              resolved_at = now()
+        WHERE number = $2`,
+      [people.ceo, number],
+    );
+
+    expect((await reply(number, 'Thank you.')).status).toBe(201);
+  });
+
+  it('is refused from anybody once the request is Closed (the user, 21 December 2026)', async () => {
+    const number = await raised();
+    await closeIt(number);
+    const boss = await anAdmin();
+
+    for (const who of [people.officer, boss]) {
+      const response = await reply(number, 'One more thing.', who);
+
+      expect(response.status).toBe(409);
+      expect(((await response.json()) as { error: string }).error).toBe('SupportRequestClosed');
+    }
+    expect(await messagesKept()).toBe(0);
+  });
+
+  it.each([
+    ['nothing in it', '  \n ', 'Write a reply before you send it.'],
+    ['no text at all', undefined, 'Write a reply before you send it.'],
+    ['more than 5,000 characters', 'x'.repeat(5001), 'Keep a reply to 5,000 characters.'],
+  ])('is refused with %s', async (_name, body, said) => {
+    const number = await raised();
+
+    const response = await reply(number, body);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'InvalidSupportRequest',
+      message: said,
+      field: 'body',
+    });
+    expect(await messagesKept()).toBe(0);
+  });
+
+  it('takes exactly 5,000 characters', async () => {
+    expect((await reply(await raised(), 'x'.repeat(5000))).status).toBe(201);
+  });
+});
+
+describe('how far a conversation has been read (#322, SUP 42)', () => {
+  it('marks a reply new for the other side until they have read it', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    await reply(number, 'Which router?', people.teamLead);
+
+    const [question] = (await page(number)).messages;
+    expect(question.isNew).toBe(true);
+    expect((await mine()).requests[0].unread).toBe(1);
+
+    expect((await markRead(number, question.id)).status).toBe(204);
+
+    expect((await page(number)).messages[0].isNew).toBe(false);
+    expect((await mine()).requests[0].unread).toBe(0);
+
+    /* And the other way round: the answer is new to the agent, their own question never is. */
+    await reply(number, 'A TP-Link.');
+    expect((await page(number, people.teamLead)).messages.map((one) => one.isNew)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('never goes back, and is each reader’s own', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    const first = await message(number, people.teamLead, 'AGENT');
+    const second = await message(number, people.teamLead, 'AGENT');
+
+    await markRead(number, second);
+    await markRead(number, first);
+
+    expect((await page(number)).messages.map((one) => one.isNew)).toEqual([false, false]);
+    expect((await page(number, await anAdmin())).messages.map((one) => one.isNew)).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it('goes no further than the last message they are shown on that request', async () => {
+    const number = await raised();
+    const other = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    const shown = await message(number, people.teamLead, 'AGENT');
+    await message(number, people.teamLead, 'AGENT', 'INTERNAL');
+    const elsewhere = await message(other, people.teamLead, 'AGENT');
+
+    await markRead(number, elsewhere);
+
+    expect((await admin.query('SELECT last_message_id FROM support_read')).rows).toEqual([
+      { last_message_id: shown },
+    ]);
+  });
+
+  it('is nothing to remember where nothing has been said, and refuses what is no message', async () => {
+    const number = await raised();
+
+    expect((await markRead(number, '1')).status).toBe(204);
+    expect((await admin.query('SELECT 1 FROM support_read')).rowCount).toBe(0);
+    expect((await markRead(number, 'last')).status).toBe(400);
   });
 });

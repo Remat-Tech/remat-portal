@@ -1,27 +1,33 @@
 /**
  * Raising a request for technical help: everybody's. #319, Support SRS SUP 01 to SUP 06.
  *
- * Raising, and its form, ask `supportPolicy.raiseRequest` first; reading one back by its number
- * (#320) asks `supportPolicy.seeRequest`; My requests (#321) asks `supportPolicy.seeOwnRequests`.
+ * Raising, and its form, ask `supportPolicy.raiseRequest` first; My requests (#321) asks
+ * `supportPolicy.seeOwnRequests`; opening one by its number (#320, #322) asks
+ * `supportPolicy.seeRequest`, and replying on it `supportPolicy.replyTo`.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
 import type { Guard } from '../../core/auth/policy.js';
-import { messagesShownTo, supportPolicy } from './policy.js';
+import { accessOf } from './access.js';
+import { messagesShownTo, type ReadingAs, readingAs, supportPolicy } from './policy.js';
 import {
   InvalidSupportRequest,
   type MyRequests,
   type RaisedRequest,
   readNewRequest,
-  type RequestAtAGlance,
+  readReadUpTo,
+  readReply,
   type RequestForm,
+  type RequestPage,
 } from './request.js';
 import type { NumberedRequest, SupportRequestRepository } from './request.db.js';
+import type { SupportRoleRepository } from './role.db.js';
 import type { SupportSetupRepository } from './setup.db.js';
 
 export class RequestService {
   constructor(
     private readonly guard: Guard,
+    private readonly grants: Pick<SupportRoleRepository, 'rolesOf'>,
     private readonly requests: SupportRequestRepository,
     private readonly lists: Pick<SupportSetupRepository, 'offeredTypes' | 'suggestablePriorities'>,
   ) {}
@@ -113,19 +119,75 @@ export class RequestService {
   }
 
   /**
-   * One request by its number, as its confirmation shows it, so that a refresh shows the page again
-   * rather than raising it twice (#320). The status is as it stands now (the user, 17 December
-   * 2026). Not found for any request that is not the actor's to see, as for one that does not exist
+   * One request by its number, with its conversation: for its requester, the agent it is assigned
+   * to and an admin (#322). Its confirmation reads it back from here too, so that a refresh shows
+   * the page again rather than raising it twice (#320).
+   *
+   * Not found for any request that is not the actor's to see, as for one that does not exist
    * (SUP 65).
    */
-  async glance(actor: Actor, number: string): Promise<RequestAtAGlance> {
-    const found = await this.requests.byNumber(number);
+  async open(actor: Actor, number: string): Promise<RequestPage> {
+    const { request, reading, employeeId } = await this.theirs(actor, number, 'seeRequest');
 
-    this.guard.enforce(supportPolicy.seeRequest(actor, number, found?.requesterId ?? null));
+    return {
+      number: request.number,
+      status: request.status,
+      requestType: request.requestType,
+      title: request.title,
+      description: request.description,
+      priority: request.priority,
+      createdAt: request.createdAt,
+      requester: request.requester,
+      reading,
+      messages: await this.requests.messages(request.id, employeeId, messagesShownTo(reading)),
+    };
+  }
 
-    /* The policy lets through only a request that was found. Whose it is stays here. */
-    const seen = found as NumberedRequest;
+  /**
+   * Adds a reply, and answers with the request as it now stands, so whatever else has changed
+   * since the page was opened is shown with it. A reply overwrites nothing, so a change does not
+   * stop it; only a Closed request does (the user, 21 December 2026). #322.
+   */
+  async reply(actor: Actor, number: string, body: unknown): Promise<RequestPage> {
+    const { request, reading, employeeId } = await this.theirs(actor, number, 'replyTo');
 
-    return { number: seen.number, status: seen.status, requestType: seen.requestType };
+    await this.requests.reply(request.id, employeeId, reading, readReply(body));
+
+    return this.open(actor, number);
+  }
+
+  /** Remembers how far the actor has read a request's conversation (SUP 42). #322. */
+  async markRead(actor: Actor, number: string, body: unknown): Promise<void> {
+    const { request, reading, employeeId } = await this.theirs(actor, number, 'seeRequest');
+
+    await this.requests.readUpTo(
+      request.id,
+      employeeId,
+      readReadUpTo(body),
+      messagesShownTo(reading),
+    );
+  }
+
+  /** The request with this number, once the policy has let the actor at it, and as what. */
+  private async theirs(
+    actor: Actor,
+    number: string,
+    action: 'seeRequest' | 'replyTo',
+  ): Promise<{ request: NumberedRequest; reading: ReadingAs; employeeId: string }> {
+    const [found, access] = await Promise.all([
+      this.requests.byNumber(number),
+      accessOf(actor, this.grants),
+    ]);
+
+    this.guard.enforce(supportPolicy[action](actor, access, number, found ?? null));
+
+    /* The policy lets through only a person, and only to a request that was found and is theirs. */
+    const request = found as NumberedRequest;
+
+    return {
+      request,
+      reading: readingAs(actor, access, request) as ReadingAs,
+      employeeId: actor.employeeId as string,
+    };
   }
 }

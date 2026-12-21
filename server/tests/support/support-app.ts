@@ -67,7 +67,7 @@ export async function startSupportApp(
       grants,
       roles: new RoleService(guard, grants, new EmployeeRepository(db)),
       setup: new SetupService(guard, grants, lists),
-      requests: new RequestService(guard, new SupportRequestRepository(db), lists),
+      requests: new RequestService(guard, grants, new SupportRequestRepository(db), lists),
     }),
   );
   app.use('/api', portalRoutes({ apps: [supportVisibility(guard)] }));

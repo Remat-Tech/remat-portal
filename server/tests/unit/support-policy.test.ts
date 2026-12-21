@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Actor, signedInAs, theSystem } from '../../src/core/auth/actor.js';
 import { Guard } from '../../src/core/auth/policy.js';
 import { visibleApps } from '../../src/core/portal/app-visibility.js';
-import { messagesShownTo, supportPolicy } from '../../src/apps/support/policy.js';
+import { messagesShownTo, readingAs, supportPolicy } from '../../src/apps/support/policy.js';
 import { SUPPORT_ROLES, type SupportRole } from '../../src/apps/support/role.js';
 import { supportVisibility } from '../../src/apps/support/visibility.js';
 import { recordingDenials } from '../support/recording-denials.js';
@@ -84,23 +84,48 @@ describe('my requests', () => {
   });
 });
 
-describe('one request, read by its number', () => {
-  it.each(CASES)('is for $label only as its requester, so far (#320)', ({ name, actor }) => {
-    expect(supportPolicy.seeRequest(actor, 'SUP-2026-000001', '7').allowed).toBe(
-      name !== 'the system',
-    );
-    expect(supportPolicy.seeRequest(actor, 'SUP-2026-000001', '8').allowed).toBe(false);
+describe('one request, opened by its number and replied on (#320, #322)', () => {
+  const NUMBER = 'SUP-2026-000001';
+  /* The askers are employee 7. */
+  const THEIRS = { requesterId: '7', agentId: '9' };
+  const ASSIGNED_TO_THEM = { requesterId: '8', agentId: '7' };
+  const SOMEBODY_ELSES = { requesterId: '8', agentId: '9' };
+  const NOBODYS_YET = { requesterId: '8', agentId: null };
+
+  it.each(CASES)('is for $label as its requester, its agent or an admin', (one) => {
+    const { name, actor, holds } = one;
+    const person = name !== 'the system';
+    const admin = holds.includes('ADMIN');
+
+    for (const ask of [supportPolicy.seeRequest, supportPolicy.replyTo]) {
+      const may = (parties: typeof SOMEBODY_ELSES | typeof NOBODYS_YET | null) =>
+        ask(actor, { holds }, NUMBER, parties).allowed;
+
+      expect(may(THEIRS)).toBe(person);
+      expect(may(ASSIGNED_TO_THEM)).toBe(person && (admin || holds.includes('AGENT')));
+      expect(may(SOMEBODY_ELSES)).toBe(person && admin);
+      expect(may(NOBODYS_YET)).toBe(person && admin);
+      expect(may(null)).toBe(false);
+    }
   });
 
-  it.each(CASES)('is refused to $label where there is no such request', ({ actor }) => {
-    expect(supportPolicy.seeRequest(actor, 'SUP-2026-000009', null).allowed).toBe(false);
+  it('is read by its requester as the requester, whatever they hold (SUP 39)', () => {
+    const somebody = signedInAs('7', { roles: ['EMPLOYEE'], isManager: false });
+
+    for (const holds of HOLDINGS) {
+      expect(readingAs(somebody, { holds }, THEIRS)).toBe('REQUESTER');
+    }
+    expect(readingAs(somebody, { holds: ['ADMIN', 'AGENT'] }, ASSIGNED_TO_THEM)).toBe('AGENT');
+    expect(readingAs(somebody, { holds: ['ADMIN', 'AGENT'] }, SOMEBODY_ELSES)).toBe('ADMIN');
   });
 
   it('says nothing to anybody refused, so somebody else’s answers as nobody’s (SUP 65)', () => {
     const somebody = signedInAs('7', { roles: ['EMPLOYEE'], isManager: false });
 
-    expect(supportPolicy.seeRequest(somebody, 'SUP-2026-000001', '8').told).toBeNull();
-    expect(supportPolicy.seeRequest(somebody, 'SUP-2026-000009', null).told).toBeNull();
+    for (const ask of [supportPolicy.seeRequest, supportPolicy.replyTo]) {
+      expect(ask(somebody, { holds: [] }, NUMBER, SOMEBODY_ELSES).told).toBeNull();
+      expect(ask(somebody, { holds: [] }, NUMBER, null).told).toBeNull();
+    }
   });
 });
 

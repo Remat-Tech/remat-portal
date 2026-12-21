@@ -304,7 +304,7 @@ function Skeletons() {
   );
 }
 
-/** Where a request opens (#322). */
+/** Where a request opens: its own page, RequestPage.tsx (#322). */
 export function requestAddress(number: string): string {
   return `#/support/requests/${number}`;
 }

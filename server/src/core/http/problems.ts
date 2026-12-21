@@ -479,6 +479,8 @@ const REFUSED_BY_A_RULE: Readonly<Record<string, number>> = {
   /** #318. Request types: a name used once, and one always on the form. */
   SupportTypeNameTaken: 409,
   SupportLastTypeOnTheForm: 409,
+  /** #322. A reply that came after the request was closed. */
+  SupportRequestClosed: 409,
   /** #293. Another line or product has the name; choosing another is the fix, but it is the
       state of the setup that refuses it, as a role already held is. */
   ClientsNameTaken: 409,
