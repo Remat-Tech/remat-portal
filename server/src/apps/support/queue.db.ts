@@ -48,6 +48,8 @@ export class SupportQueueRepository {
         't.requester_department',
         't.priority_suggested',
         't.priority_confirmed',
+        't.priority',
+        't.version',
         'e.first_name',
         'e.last_name',
         'rt.name as request_type',
@@ -86,28 +88,33 @@ export class SupportQueueRepository {
       .orderBy('t.id')
       .execute();
 
-    return rows.map((row) => ({
-      number: row.number,
-      title: row.title,
-      description: row.description,
-      requester: `${row.first_name} ${row.last_name}`,
-      department: row.requester_department,
-      requestType: row.request_type,
+    return rows.map((row) => {
       /* Unconfirmed, the priority it waits at is the one suggested, or Low where none was. */
-      priority:
-        row.priority_confirmed || row.priority_suggested !== null ? row.priority_label : null,
-      priorityConfirmed: row.priority_confirmed,
-      waitingSince: row.waiting_since,
-      returned:
-        row.returned_reason === null
-          ? null
-          : {
-              by: `${row.returned_first_name ?? ''} ${row.returned_last_name ?? ''}`,
-              reason: row.returned_reason,
-            },
-      files: row.files,
-      unread: Number(row.unread ?? 0),
-    }));
+      const chosen = row.priority_confirmed || row.priority_suggested !== null;
+
+      return {
+        number: row.number,
+        title: row.title,
+        description: row.description,
+        requester: `${row.first_name} ${row.last_name}`,
+        department: row.requester_department,
+        requestType: row.request_type,
+        priority: chosen ? row.priority_label : null,
+        priorityCode: chosen ? row.priority : null,
+        priorityConfirmed: row.priority_confirmed,
+        waitingSince: row.waiting_since,
+        returned:
+          row.returned_reason === null
+            ? null
+            : {
+                by: `${row.returned_first_name ?? ''} ${row.returned_last_name ?? ''}`,
+                reason: row.returned_reason,
+              },
+        version: row.version,
+        files: row.files,
+        unread: Number(row.unread ?? 0),
+      };
+    });
   }
 
   /**

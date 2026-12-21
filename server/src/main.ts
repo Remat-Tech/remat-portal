@@ -19,6 +19,7 @@ import { ClientsRoleRepository } from './apps/clients/role.db.js';
 import { SupportRoleRepository } from './apps/support/role.db.js';
 import { SupportSetupRepository } from './apps/support/setup.db.js';
 import { SupportQueueRepository } from './apps/support/queue.db.js';
+import { SupportRoutingRepository } from './apps/support/routing.db.js';
 import { SupportRequestRepository } from './apps/support/request.db.js';
 import { ClientsClientRepository } from './apps/clients/client.db.js';
 import { ClientsContactRepository } from './apps/clients/contact.db.js';
@@ -399,6 +400,7 @@ const app = buildApp({
   supportSetup: new SupportSetupRepository(db),
   supportRequests: new SupportRequestRepository(db),
   supportQueues: new SupportQueueRepository(db),
+  supportRouting: new SupportRoutingRepository(db),
   /** #293. */
   clientsProducts: new ClientsProductRepository(db),
   /** #276. */

@@ -183,6 +183,35 @@ describe('the incoming queue', () => {
   });
 });
 
+describe('routing a request (#326)', () => {
+  it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
+    const may = (requesterId: string, agentId: string | null) =>
+      supportPolicy.route(actor, { holds }, 'SUP-2026-000001', { requesterId, agentId }).allowed;
+    const admin = actor.employeeId !== null && holds.includes('ADMIN');
+
+    /* Somebody else's, their own, and one they are already the agent of. */
+    expect(may('8', null)).toBe(admin);
+    expect(may('7', null)).toBe(admin);
+    expect(may('8', '7')).toBe(admin);
+  });
+
+  it('is refused without a word, for a number that is nobody’s as for one that is', () => {
+    const agent = signedInAs('7', { roles: ['EMPLOYEE'], isManager: false });
+
+    for (const decision of [
+      supportPolicy.route(agent, { holds: ['AGENT'] }, 'SUP-2026-000001', null),
+      supportPolicy.route(agent, { holds: ['ADMIN'] }, 'SUP-2026-000001', null),
+      supportPolicy.route(agent, { holds: ['AGENT'] }, 'SUP-2026-000001', {
+        requesterId: '8',
+        agentId: '7',
+      }),
+    ]) {
+      expect(decision.allowed).toBe(false);
+      expect(decision.told).toBeNull();
+    }
+  });
+});
+
 describe('the Settings tab', () => {
   it.each(CASES)('is for $label only as an admin (#318)', ({ actor, holds }) => {
     expect(supportPolicy.setUp(actor, { holds }).allowed).toBe(holds.includes('ADMIN'));

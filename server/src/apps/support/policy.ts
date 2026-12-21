@@ -167,6 +167,28 @@ export const supportPolicy = {
   },
 
   /**
+   * Routing a request to an agent, and the list of them to choose from (SUP 11, SUP 12): an admin's,
+   * their own request included, since somebody has to route it. #326.
+   *
+   * Refused without a word, as the queue is, so a number tells nobody whether it is a request
+   * (SUP 65). That it is no longer New is where it stands, so it is the service's to say.
+   */
+  route(
+    actor: Actor,
+    access: SupportAccess,
+    number: string,
+    parties: RequestParties | null,
+  ): Decision {
+    if (parties === null) {
+      return about.refuse(actor, 'route', number, 'no such request');
+    }
+
+    return actor.employeeId !== null && access.holds.includes('ADMIN')
+      ? about.allow(actor, 'route', number)
+      : about.refuse(actor, 'route', number, 'not a support admin');
+  },
+
+  /**
    * The Settings tab: request types, what each priority means, and whether employees may suggest
    * one (SUP 50 to SUP 52). An admin's (TDD 12.1, setup).
    *

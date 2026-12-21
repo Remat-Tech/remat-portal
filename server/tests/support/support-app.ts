@@ -17,6 +17,8 @@ import type { Scanner } from '../../src/core/scanning/index.js';
 import { SignatureScanner } from '../../src/core/scanning/signature-scanner.js';
 import { SupportQueueRepository } from '../../src/apps/support/queue.db.js';
 import { QueueService } from '../../src/apps/support/queue.service.js';
+import { SupportRoutingRepository } from '../../src/apps/support/routing.db.js';
+import { RoutingService } from '../../src/apps/support/routing.service.js';
 import { SupportRequestRepository } from '../../src/apps/support/request.db.js';
 import { RequestService } from '../../src/apps/support/request.service.js';
 import { SupportSetupRepository } from '../../src/apps/support/setup.db.js';
@@ -71,21 +73,31 @@ export async function startSupportApp(
   const guard = new Guard(denials);
   const grants = new SupportRoleRepository(db);
   const lists = new SupportSetupRepository(db);
+  const requests = new SupportRequestRepository(db);
+  const employees = new EmployeeRepository(db);
 
   app.use(
     '/api',
     supportRoutes({
       grants,
-      roles: new RoleService(guard, grants, new EmployeeRepository(db)),
+      roles: new RoleService(guard, grants, employees),
       setup: new SetupService(guard, grants, lists),
       requests: new RequestService(
         guard,
         grants,
-        new SupportRequestRepository(db),
+        requests,
         lists,
         new SupportFiles(storage, scanner),
       ),
       queues: new QueueService(guard, grants, new SupportQueueRepository(db)),
+      routing: new RoutingService(
+        guard,
+        grants,
+        requests,
+        new SupportRoutingRepository(db),
+        lists,
+        employees,
+      ),
     }),
   );
   app.use('/api', portalRoutes({ apps: [supportVisibility(guard)] }));

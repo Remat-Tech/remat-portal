@@ -481,6 +481,10 @@ const REFUSED_BY_A_RULE: Readonly<Record<string, number>> = {
   SupportLastTypeOnTheForm: 409,
   /** #322. A reply that came after the request was closed. */
   SupportRequestClosed: 409,
+  /** #326. An agent who has gone away or left since the list was drawn. */
+  SupportAgentCannotTake: 409,
+  /** #326, SUP 22. Two admins at once: the second is told what the first did. */
+  SupportRequestChanged: 409,
   /** #324, SUP 41. Files on a request, answered as clients' documents are. */
   SupportFileNotAccepted: 400,
   SupportFileTooLarge: 413,

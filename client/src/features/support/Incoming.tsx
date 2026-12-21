@@ -4,11 +4,15 @@ import {
   supportIncoming,
   type SupportIncomingQueue,
   type SupportIncomingRequest,
+  supportRequestPage,
+  type SupportRequestPage,
+  type SupportRoutedRequest,
 } from '../../api';
 import { Icon } from '../../Icon';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { SentFiles } from './Files';
 import { ChatBelow } from './RequestPage';
+import { RouteToAgent } from './RouteToAgent';
 import { StatusBadge } from './status';
 
 /** How many are listed at a time (the user, 21 December 2026). */
@@ -23,6 +27,9 @@ export interface IncomingState {
   /** The page of the list they are on, from 0: kept here, so a request goes back to it. */
   page: number;
   setPage: (page: number) => void;
+  /** The one just routed, which the list says until they go on to something else. #326. */
+  routed: SupportRoutedRequest | undefined;
+  setRouted: (routed: SupportRoutedRequest | undefined) => void;
 }
 
 /**
@@ -34,6 +41,7 @@ export function useIncoming(mine: boolean, screen: string, onSignedOut: () => vo
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [loading, setLoading] = useState(mine);
   const [pageAt, setPage] = useState(0);
+  const [routed, setRouted] = useState<SupportRoutedRequest | undefined>(undefined);
 
   const load = useCallback(() => {
     if (!mine) {
@@ -63,7 +71,23 @@ export function useIncoming(mine: boolean, screen: string, onSignedOut: () => vo
   /* The last there is, once enough have been routed that theirs has gone. */
   const pages = Math.max(1, Math.ceil((queue?.requests.length ?? 0) / PAGE_SIZE));
 
-  return { queue, problem, loading, load, page: Math.min(pageAt, pages - 1), setPage };
+  return {
+    queue,
+    problem,
+    loading,
+    load,
+    page: Math.min(pageAt, pages - 1),
+    setPage,
+    routed,
+    setRouted: (now) => {
+      setRouted(now);
+      /* Off the list at once, rather than when it is next read. */
+      if (now !== undefined && queue !== undefined) {
+        const requests = queue.requests.filter((one) => one.number !== now.number);
+        setQueue({ ...queue, requests, unrouted: requests.length });
+      }
+    },
+  };
 }
 
 /**
@@ -72,11 +96,11 @@ export function useIncoming(mine: boolean, screen: string, onSignedOut: () => vo
  *
  * One chosen opens on its own screen in place of the list, at `#/support/incoming/<number>`, as
  * one does from My requests, and goes back to the full list; its chat opens at its foot, at `/chat`
- * under that (the user, 21 December 2026). What can be done with it comes with its own issues,
- * routing first (#326).
+ * under that (the user, 21 December 2026). It can be routed to an agent (#326), and then it leaves
+ * the list; what else can be done with it comes with its own issues.
  */
 export function Incoming({
-  incoming: { queue, problem, loading, load, page, setPage },
+  incoming: { queue, problem, loading, load, page, setPage, routed, setRouted },
   number,
   chat,
   onSignedOut,
@@ -107,6 +131,11 @@ export function Incoming({
         chat={chat}
         isOldest={open.waitingSince === queue?.oldestSince}
         notice={notice}
+        onRouted={(now) => {
+          setRouted(now);
+          window.location.replace(INCOMING);
+        }}
+        onChanged={load}
         onSignedOut={onSignedOut}
       />
     );
@@ -115,6 +144,12 @@ export function Incoming({
   return (
     <>
       <h1 className="support-title">Incoming</h1>
+
+      {routed === undefined ? null : (
+        <p className="support-routed" role="status">
+          {routed.number} routed to {routed.agent}.
+        </p>
+      )}
 
       {notice}
 
@@ -139,6 +174,9 @@ export function Incoming({
                     key={one.number}
                     request={one}
                     isOldest={one.waitingSince === queue.oldestSince}
+                    onOpen={() => {
+                      setRouted(undefined);
+                    }}
                   />
                 ))}
               </ul>
@@ -228,6 +266,8 @@ function OpenRequest({
   chat,
   isOldest,
   notice,
+  onRouted,
+  onChanged,
   onSignedOut,
 }: {
   request: SupportIncomingRequest;
@@ -235,8 +275,34 @@ function OpenRequest({
   isOldest: boolean;
   /** What went wrong reading the queue again, if anything did. */
   notice: ReactNode;
+  onRouted: (routed: SupportRoutedRequest) => void;
+  /** It changed since the queue was read, but still waits: the queue is read again. */
+  onChanged: () => void;
   onSignedOut: () => void;
 }) {
+  /* What somebody else did to it first (SUP 22), and how it stands now where it no longer waits. */
+  const [changed, setChanged] = useState<string | undefined>(undefined);
+  const [now, setNow] = useState<SupportRequestPage | undefined>(undefined);
+
+  const seeAgain = (what: string) => {
+    setChanged(what);
+
+    supportRequestPage(request.number)
+      .then((found) => {
+        if (found.status === 'NEW') {
+          onChanged();
+        } else {
+          setNow(found);
+        }
+      })
+      .catch((error: unknown) => {
+        if (isNotSignedIn(error)) {
+          onSignedOut();
+        }
+        /* Otherwise what they were told still stands, and going back reads the queue again. */
+      });
+  };
+
   return (
     <>
       <a className="support-back" href={INCOMING}>
@@ -248,10 +314,13 @@ function OpenRequest({
           <p className="support-number">{request.number}</p>
           <h1 className="support-title">{request.title}</h1>
         </div>
-        <StatusBadge status="NEW" forStaff />
+        <StatusBadge status={now?.status ?? 'NEW'} forStaff />
       </div>
 
       {notice}
+      {changed === undefined ? null : (
+        <Notice problem={{ what: changed, field: undefined, worthRetrying: false }} />
+      )}
 
       <dl className="support-tiles">
         <div>
@@ -269,16 +338,20 @@ function OpenRequest({
           <dd>{request.requestType}</dd>
         </div>
         <div>
-          <dt>{request.priorityConfirmed ? 'Priority' : 'Suggested priority'}</dt>
-          <dd>{request.priority ?? 'Not suggested'}</dd>
+          <dt>
+            {request.priorityConfirmed || now !== undefined ? 'Priority' : 'Suggested priority'}
+          </dt>
+          <dd>{(now ?? request).priority ?? 'Not suggested'}</dd>
         </div>
-        <div className={isOldest ? 'is-pressing' : undefined}>
-          <dt>Waiting</dt>
-          <dd>{waitInWords(request.waitingSince)}</dd>
-        </div>
+        {now !== undefined ? null : (
+          <div className={isOldest ? 'is-pressing' : undefined}>
+            <dt>Waiting</dt>
+            <dd>{waitInWords(request.waitingSince)}</dd>
+          </div>
+        )}
       </dl>
 
-      {request.returned === null ? null : (
+      {request.returned === null || now !== undefined ? null : (
         <p className="support-returned">
           <strong>Returned by {request.returned.by}</strong> {request.returned.reason}
         </p>
@@ -289,6 +362,15 @@ function OpenRequest({
         <p className="support-bubble-text">{request.description}</p>
         <SentFiles files={request.files} />
       </section>
+
+      {now !== undefined ? null : (
+        <RouteToAgent
+          request={request}
+          onRouted={onRouted}
+          onChanged={seeAgain}
+          onSignedOut={onSignedOut}
+        />
+      )}
 
       <ChatBelow
         number={request.number}
@@ -305,9 +387,11 @@ function OpenRequest({
 function IncomingRow({
   request,
   isOldest,
+  onOpen,
 }: {
   request: SupportIncomingRequest;
   isOldest: boolean;
+  onOpen: () => void;
 }) {
   const { returned } = request;
 
@@ -316,6 +400,7 @@ function IncomingRow({
       <a
         className={`support-request${returned === null ? '' : ' is-returned'}`}
         href={incomingAddress(request.number)}
+        onClick={onOpen}
       >
         <span className="support-request-head">
           <span className="support-request-text">

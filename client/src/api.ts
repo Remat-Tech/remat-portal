@@ -5081,11 +5081,14 @@ export interface SupportIncomingRequest {
   requestType: string;
   /** Confirmed, else suggested, else null: nobody chose one, so it waits as Low. */
   priority: string | null;
+  priorityCode: string | null;
   priorityConfirmed: boolean;
   /** When it was raised, or, once an agent has handed it back, when they did. */
   waitingSince: string;
   /** Who handed it back and why, or null where nobody has. */
   returned: { by: string; reason: string } | null;
+  /** As it was read, so that routing it can tell whether it has changed since. #326. */
+  version: number;
   files: SupportFile[];
   /** Messages from somebody else that this admin has not read. */
   unread: number;
@@ -5105,6 +5108,56 @@ export interface SupportIncomingQueue {
 /** An admin's; not found for anybody else. */
 export async function supportIncoming(): Promise<SupportIncomingQueue> {
   return request<SupportIncomingQueue>('GET', '/api/support/queue/incoming');
+}
+
+/** Somebody a request could be routed to. #326. */
+export interface SupportAgentToChoose {
+  employeeId: string;
+  name: string;
+  /** Their requests not yet Resolved or Closed. */
+  open: number;
+  /** False while they are away: shown, and never chosen. */
+  available: boolean;
+}
+
+/** What the routing panel is built from. */
+export interface SupportRoutingChoices {
+  /** The least busy first, those away last; never the requester. */
+  agents: SupportAgentToChoose[];
+  /** Most urgent first. */
+  priorities: SupportPriority[];
+  /** False on a request of the admin's own: a requester writes no internal note. */
+  mayNote: boolean;
+}
+
+export interface SupportRoutedRequest {
+  number: string;
+  /** Who has it now, by name. */
+  agent: string;
+}
+
+/** An admin's; not found for anybody else. */
+export async function supportRoutingChoices(number: string): Promise<SupportRoutingChoices> {
+  return request<SupportRoutingChoices>(
+    'GET',
+    `/api/support/requests/${encodeURIComponent(number)}/route`,
+  );
+}
+
+export async function routeSupportRequest(
+  number: string,
+  routing: { agentId: string; priority: string; note: string; version: number },
+): Promise<SupportRoutedRequest> {
+  return request<SupportRoutedRequest>(
+    'POST',
+    `/api/support/requests/${encodeURIComponent(number)}/route`,
+    routing,
+  );
+}
+
+/** Whether a change was refused because somebody else changed the request first. */
+export function isSupportRequestChanged(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'SupportRequestChanged';
 }
 
 /** One of the asker's own requests, as a row of My requests shows it. #321. */

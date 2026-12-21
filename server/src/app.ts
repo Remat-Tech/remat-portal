@@ -85,6 +85,8 @@ import { supportRoutes } from './apps/support/routes.js';
 import type { SupportRequestRepository } from './apps/support/request.db.js';
 import type { SupportQueueRepository } from './apps/support/queue.db.js';
 import { QueueService as SupportQueueService } from './apps/support/queue.service.js';
+import type { SupportRoutingRepository } from './apps/support/routing.db.js';
+import { RoutingService as SupportRoutingService } from './apps/support/routing.service.js';
 import { SupportFiles } from './apps/support/attachment.files.js';
 import { RequestService as SupportRequestService } from './apps/support/request.service.js';
 import type { SupportSetupRepository } from './apps/support/setup.db.js';
@@ -266,6 +268,8 @@ export interface Application {
   supportRequests?: SupportRequestRepository;
   /** #325. The queues requests are worked from. */
   supportQueues?: SupportQueueRepository;
+  /** #326. Routing requests to agents. Mounted with `supportRequests` and `supportSetup`. */
+  supportRouting?: SupportRoutingRepository;
   /** #293. Product lines and products. Optional, so a test app without them has no setup routes. */
   clientsProducts?: ClientsProductRepository;
   /** #276. Clients themselves. Optional, so a test app without them has no client routes. */
@@ -844,6 +848,19 @@ export function buildApp(parts: Application): Express {
           parts.supportQueues === undefined
             ? undefined
             : new SupportQueueService(parts.guard, supportRoles, parts.supportQueues),
+        routing:
+          parts.supportRouting === undefined ||
+          parts.supportRequests === undefined ||
+          parts.supportSetup === undefined
+            ? undefined
+            : new SupportRoutingService(
+                parts.guard,
+                supportRoles,
+                parts.supportRequests,
+                parts.supportRouting,
+                parts.supportSetup,
+                parts.employees,
+              ),
       }),
     );
   }

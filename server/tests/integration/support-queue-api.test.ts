@@ -205,8 +205,10 @@ describe('the incoming queue', () => {
       department: 'Operations',
       requestType: 'Software',
       priority: 'Medium',
+      priorityCode: 'MEDIUM',
       priorityConfirmed: false,
       waitingSince: expect.any(String) as string,
+      version: 0,
       returned: null,
       files: [
         {

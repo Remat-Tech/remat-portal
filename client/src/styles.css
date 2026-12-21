@@ -12141,6 +12141,126 @@ a.support-button {
   border-radius: 1.25rem;
 }
 
+/* What can be done with the request open, and the panel the first of them opens. #326. */
+.support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.support-route,
+.support-asked + .support-actions {
+  margin-bottom: 1.1rem;
+}
+
+.support-route {
+  padding: 1.1rem 1.25rem 1.25rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 1rem;
+  background: var(--sp-card);
+}
+
+.support-route h2 {
+  margin: 0 0 0.9rem;
+  font-family: var(--face-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.support-route .notice {
+  margin: 0;
+}
+
+.support-agents {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.support-agent {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.75rem;
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+
+.support-agent input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.support-agent strong {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.support-agent-standing {
+  color: var(--sp-new);
+  font-weight: 700;
+}
+
+.support-agent.is-chosen {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.support-agent.is-away {
+  background: var(--sp-panel);
+  color: var(--sp-ink-soft);
+  opacity: 0.7;
+  cursor: default;
+}
+
+.support-agent.is-away .support-agent-standing {
+  color: inherit;
+}
+
+.support-route-fields {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2.4fr);
+  gap: 1rem;
+}
+
+.support-route-fields .support-label-row {
+  min-height: 1.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.support-route-fields .support-field-label {
+  margin: 0;
+}
+
+.support-route-fields .support-field-error {
+  margin-top: 0.3rem;
+}
+
+@media (max-width: 40rem) {
+  .support-route-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Over the list, once one has been routed. */
+.support-routed {
+  margin: 0 0 1.1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sp-new);
+  border-radius: 1rem;
+  background: var(--sp-card);
+  font-weight: 600;
+}
+
 /* New in the blues, Waiting on you outlined in gold, Resolved in ink, the rest grey, and Closed
    quieter still (the user, 18 December 2026). */
 .support-status.is-new {
