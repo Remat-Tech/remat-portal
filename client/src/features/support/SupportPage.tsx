@@ -29,7 +29,7 @@ export type SupportView =
  * `#/support/new` (#319), the confirmation after it at `#/support/submitted/<number>` (#320) and
  * each request's own page at `#/support/requests/<number>` (#322), with its chat at `/chat` under
  * that; and the Admin Console, whose Incoming
- * tab is at `#/support/incoming` (an admin's), whose Settings tab is at `#/support/settings` (an
+ * tab is at `#/support/incoming` (an admin's, #325, with each request's own screen at its number under that, and its chat at `/chat`), whose Settings tab is at `#/support/settings` (an
  * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
  * else (the user, 10 December 2026). Which are drawn is the server's answer, from
  * `/api/support/me`, read on every load: an admin granted a minute ago has Incoming on their next.
@@ -146,7 +146,13 @@ export function SupportPage({
             onSignedOut={onSignedOut}
           />
         ) : (
-          <AdminConsole views={views} showing={showing} onSignedOut={onSignedOut} />
+          <AdminConsole
+            views={views}
+            showing={showing}
+            detail={detail}
+            part={part}
+            onSignedOut={onSignedOut}
+          />
         )}
       </main>
     </div>

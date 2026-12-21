@@ -158,8 +158,7 @@ export const supportPolicy = {
   },
 
   /**
-   * The incoming queue: every New request, to route (SUP 08 to SUP 12). An admin's. Only the
-   * screen asks it so far, to know whether to draw it; the queue's own routes will ask it too.
+   * The incoming queue: every New request, to route (SUP 08 to SUP 12). An admin's. #325.
    */
   workIncoming(actor: Actor, access: SupportAccess): Decision {
     return access.holds.includes('ADMIN')

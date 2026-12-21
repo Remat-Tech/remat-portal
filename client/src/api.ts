@@ -5070,6 +5070,43 @@ export interface SupportRequestAtAGlance {
   requestType: string;
 }
 
+/** One request waiting to be routed, whole. #325. */
+export interface SupportIncomingRequest {
+  number: string;
+  title: string;
+  description: string;
+  requester: string;
+  /** The one they were in as they raised it. */
+  department: string | null;
+  requestType: string;
+  /** Confirmed, else suggested, else null: nobody chose one, so it waits as Low. */
+  priority: string | null;
+  priorityConfirmed: boolean;
+  /** When it was raised, or, once an agent has handed it back, when they did. */
+  waitingSince: string;
+  /** Who handed it back and why, or null where nobody has. */
+  returned: { by: string; reason: string } | null;
+  files: SupportFile[];
+  /** Messages from somebody else that this admin has not read. */
+  unread: number;
+}
+
+/** The incoming queue, most urgent first and then longest waiting. */
+export interface SupportIncomingQueue {
+  unrouted: number;
+  /** The longest any of them has waited, or null where there are none. */
+  oldestSince: string | null;
+  returned: number;
+  /** Asked for by an agent and not yet acted on. */
+  escalations: number;
+  requests: SupportIncomingRequest[];
+}
+
+/** An admin's; not found for anybody else. */
+export async function supportIncoming(): Promise<SupportIncomingQueue> {
+  return request<SupportIncomingQueue>('GET', '/api/support/queue/incoming');
+}
+
 /** One of the asker's own requests, as a row of My requests shows it. #321. */
 export interface SupportMyRequest {
   number: string;

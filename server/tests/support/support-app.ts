@@ -15,6 +15,8 @@ import { supportRoutes } from '../../src/apps/support/routes.js';
 import { SupportFiles } from '../../src/apps/support/attachment.files.js';
 import type { Scanner } from '../../src/core/scanning/index.js';
 import { SignatureScanner } from '../../src/core/scanning/signature-scanner.js';
+import { SupportQueueRepository } from '../../src/apps/support/queue.db.js';
+import { QueueService } from '../../src/apps/support/queue.service.js';
 import { SupportRequestRepository } from '../../src/apps/support/request.db.js';
 import { RequestService } from '../../src/apps/support/request.service.js';
 import { SupportSetupRepository } from '../../src/apps/support/setup.db.js';
@@ -83,6 +85,7 @@ export async function startSupportApp(
         lists,
         new SupportFiles(storage, scanner),
       ),
+      queues: new QueueService(guard, grants, new SupportQueueRepository(db)),
     }),
   );
   app.use('/api', portalRoutes({ apps: [supportVisibility(guard)] }));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   isNotSignedIn,
   isSupportRequestClosed,
@@ -39,6 +39,115 @@ export function RequestPage({
   chat: boolean;
   onSignedOut: () => void;
 }) {
+  const held = useRequest(number, chat, onSignedOut);
+  const { request, problem, loading, load } = held;
+
+  /* Each of the two screens from its top. */
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [chat]);
+
+  if (request === undefined) {
+    return problem !== undefined ? (
+      <Notice problem={problem} retrying={loading} onRetry={load} />
+    ) : (
+      <div className="skeleton support-request-page-skeleton" aria-hidden="true" />
+    );
+  }
+
+  const isRequester = request.reading === 'REQUESTER';
+
+  if (chat) {
+    return (
+      <section
+        className="support-panel support-request-page"
+        aria-labelledby="support-request-title"
+      >
+        <a className="support-back" href={requestAddress(request.number)}>
+          <span aria-hidden="true">←</span> Back to request
+        </a>
+
+        <div className="support-request-page-head">
+          <div>
+            <p className="support-number">{request.number}</p>
+            <h1 id="support-request-title" className="support-title">
+              <span className="visually-hidden">Chat: </span>
+              {request.title}
+            </h1>
+          </div>
+        </div>
+
+        {problem === undefined ? null : (
+          <Notice problem={problem} retrying={loading} onRetry={load} />
+        )}
+
+        <Chat request={request} held={held} onSignedOut={onSignedOut} />
+      </section>
+    );
+  }
+
+  return (
+    <section className="support-panel support-request-page" aria-labelledby="support-request-title">
+      <a className="support-back" href={isRequester ? '#/support/mine' : '#/support'}>
+        <span aria-hidden="true">←</span> {isRequester ? 'My requests' : 'Support'}
+      </a>
+
+      <div className="support-request-page-head">
+        <div>
+          <p className="support-number">{request.number}</p>
+          <h1 id="support-request-title" className="support-title">
+            {request.title}
+          </h1>
+        </div>
+        <StatusBadge status={request.status} forStaff={!isRequester} />
+      </div>
+
+      <dl className="support-tiles">
+        <div>
+          <dt>Type</dt>
+          <dd>{request.requestType}</dd>
+        </div>
+        {request.priority === null ? null : (
+          <div>
+            <dt>Priority</dt>
+            <dd>{request.priority}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Created</dt>
+          <dd>{capitalised(dayInWords(request.createdAt))}</dd>
+        </div>
+      </dl>
+
+      {problem === undefined ? null : (
+        <Notice problem={problem} retrying={loading} onRetry={load} />
+      )}
+
+      <Asked request={request} />
+      <ChatLink href={chatAddress(request.number)} unread={held.unread} />
+    </section>
+  );
+}
+
+/** A request with its chat, as read here, and what is being written on it. */
+interface HeldRequest {
+  request: SupportRequestPage | undefined;
+  problem: Problem | undefined;
+  loading: boolean;
+  load: () => void;
+  /** How many messages are new to them, but for those they have read here. */
+  unread: number;
+  draft: string;
+  setDraft: (text: string) => void;
+  files: ChosenFiles;
+  asNote: boolean;
+  setAsNote: (asNote: boolean) => void;
+  /** Their message went: the request as it now stands. */
+  sent: (now: SupportRequestPage) => void;
+}
+
+/** Reads a request, and marks its chat read while that is open. */
+function useRequest(number: string, chat: boolean, onSignedOut: () => void): HeldRequest {
   const [request, setRequest] = useState<SupportRequestPage | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [loading, setLoading] = useState(true);
@@ -90,126 +199,141 @@ export function RequestPage({
       });
   }, [number, chat, markRead, onSignedOut]);
 
-  /* Again on going from one screen to the other, so each shows what is there now, from its top. */
+  /* Again as the chat opens and closes, so each shows what is there now. */
   useEffect(load, [load]);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [chat]);
-
-  if (request === undefined) {
-    return problem !== undefined ? (
-      <Notice problem={problem} retrying={loading} onRetry={load} />
-    ) : (
-      <div className="skeleton support-request-page-skeleton" aria-hidden="true" />
-    );
-  }
-
-  const isRequester = request.reading === 'REQUESTER';
-
-  if (chat) {
-    return (
-      <section
-        className="support-panel support-request-page"
-        aria-labelledby="support-request-title"
-      >
-        <a className="support-back" href={requestAddress(request.number)}>
-          <span aria-hidden="true">←</span> Back to request
-        </a>
-
-        <div className="support-request-page-head">
-          <div>
-            <p className="support-number">{request.number}</p>
-            <h1 id="support-request-title" className="support-title">
-              <span className="visually-hidden">Chat: </span>
-              {request.title}
-            </h1>
-          </div>
-        </div>
-
-        {problem === undefined ? null : (
-          <Notice problem={problem} retrying={loading} onRetry={load} />
-        )}
-
-        <Conversation messages={request.messages} />
-
-        {request.status === 'CLOSED' ? (
-          <Closed isRequester={isRequester} unsent={draft} asNote={asNote} />
-        ) : (
-          <ReplyBox
-            number={request.number}
-            draft={draft}
-            onDraft={setDraft}
-            files={files}
-            mayNote={!isRequester}
-            asNote={asNote}
-            onAsNote={setAsNote}
-            onSent={(now) => {
-              setDraft('');
-              files.clear();
-              setRequest(now);
-              setProblem(undefined);
-              markRead(now);
-            }}
-            onClosed={load}
-            onSignedOut={onSignedOut}
-          />
-        )}
-      </section>
-    );
-  }
 
   /* Everything, where none has been read here. */
-  const sinceRead = request.messages.slice(
+  const sinceRead = request?.messages.slice(
     request.messages.findIndex((one) => one.id === read) + 1,
   );
 
+  return {
+    request,
+    problem,
+    loading,
+    load,
+    unread: sinceRead?.filter((one) => one.isNew).length ?? 0,
+    draft,
+    setDraft,
+    files,
+    asNote,
+    setAsNote,
+    sent: (now) => {
+      setDraft('');
+      files.clear();
+      setRequest(now);
+      setProblem(undefined);
+      markRead(now);
+    },
+  };
+}
+
+/** The conversation, and the box to write in under it. */
+function Chat({
+  request,
+  held,
+  onSignedOut,
+}: {
+  request: SupportRequestPage;
+  held: HeldRequest;
+  onSignedOut: () => void;
+}) {
+  const isRequester = request.reading === 'REQUESTER';
+
   return (
-    <section className="support-panel support-request-page" aria-labelledby="support-request-title">
-      <a className="support-back" href={isRequester ? '#/support/mine' : '#/support'}>
-        <span aria-hidden="true">←</span> {isRequester ? 'My requests' : 'Support'}
-      </a>
+    <>
+      <Conversation messages={request.messages} />
 
-      <div className="support-request-page-head">
-        <div>
-          <p className="support-number">{request.number}</p>
-          <h1 id="support-request-title" className="support-title">
-            {request.title}
-          </h1>
-        </div>
-        <StatusBadge status={request.status} forStaff={!isRequester} />
-      </div>
-
-      <dl className="support-tiles">
-        <div>
-          <dt>Type</dt>
-          <dd>{request.requestType}</dd>
-        </div>
-        {request.priority === null ? null : (
-          <div>
-            <dt>Priority</dt>
-            <dd>{request.priority}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Created</dt>
-          <dd>{capitalised(dayInWords(request.createdAt))}</dd>
-        </div>
-      </dl>
-
-      {problem === undefined ? null : (
-        <Notice problem={problem} retrying={loading} onRetry={load} />
+      {request.status === 'CLOSED' ? (
+        <Closed isRequester={isRequester} unsent={held.draft} asNote={held.asNote} />
+      ) : (
+        <ReplyBox
+          number={request.number}
+          draft={held.draft}
+          onDraft={held.setDraft}
+          files={held.files}
+          mayNote={!isRequester}
+          asNote={held.asNote}
+          onAsNote={held.setAsNote}
+          onSent={held.sent}
+          onClosed={held.load}
+          onSignedOut={onSignedOut}
+        />
       )}
+    </>
+  );
+}
 
-      <Asked request={request} />
-      <ChatLink number={request.number} unread={sinceRead.filter((one) => one.isNew).length} />
-    </section>
+/**
+ * The chat at the foot of a request's details, for Incoming (#325): its card opens it there, and
+ * closes it again (the user, 21 December 2026). What is half written outlasts the closing.
+ */
+export function ChatBelow({
+  number,
+  open,
+  details,
+  unread,
+  onSignedOut,
+}: {
+  number: string;
+  open: boolean;
+  /** Where the details are; the chat is open at `/chat` under that. */
+  details: string;
+  /** How many of its messages are new, until it has been read here. */
+  unread: number;
+  onSignedOut: () => void;
+}) {
+  const held = useRequest(number, open, onSignedOut);
+  const { request, problem, loading, load } = held;
+  const top = useRef<HTMLDivElement>(null);
+  const drawn = open && request !== undefined;
+
+  /* It opens below what they were looking at, so they are taken down to it. */
+  useEffect(() => {
+    if (drawn) {
+      top.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [drawn]);
+
+  return (
+    <div ref={top} className="support-chat-below">
+      <ChatLink
+        href={open ? details : `${details}/chat`}
+        unread={open ? 0 : request === undefined ? unread : held.unread}
+        expanded={open}
+      />
+
+      {open ? (
+        <>
+          {problem === undefined ? null : (
+            <Notice problem={problem} retrying={loading} onRetry={load} />
+          )}
+          {request === undefined ? (
+            problem === undefined ? (
+              <div className="skeleton support-request-skeleton" aria-hidden="true" />
+            ) : null
+          ) : (
+            <Chat request={request} held={held} onSignedOut={onSignedOut} />
+          )}
+        </>
+      ) : null}
+    </div>
   );
 }
 
 /** Into the chat, with how much of it is new (the user, 21 December 2026). */
-function ChatLink({ number, unread }: { number: string; unread: number }) {
+function ChatLink({
+  href,
+  unread,
+  expanded,
+}: {
+  href: string;
+  unread: number;
+  /** Whether the chat is open under it, where that is where it opens. */
+  expanded?: boolean;
+}) {
   return (
-    <a className="support-chat-link" href={chatAddress(number)}>
+    <a className="support-chat-link" href={href} aria-expanded={expanded}>
       <span className="support-chat-link-name">Chat</span>
       {unread === 0 ? null : <span className="support-unread">{unread} new</span>}
       <span className="support-chat-link-arrow" aria-hidden="true">

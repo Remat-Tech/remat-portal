@@ -1,4 +1,5 @@
 import type { SupportViews } from '../../api';
+import { Incoming, useIncoming } from './Incoming';
 import { RolesView } from './RolesView';
 import { SettingsView } from './SettingsView';
 import type { SupportView } from './SupportPage';
@@ -14,18 +15,33 @@ import type { SupportView } from './SupportPage';
 export function AdminConsole({
   views,
   showing,
+  detail,
+  part,
   onSignedOut,
 }: {
   views: SupportViews;
   showing: Exclude<SupportView, 'mine' | 'new'>;
+  /** What the address asks for in it, such as the number of an incoming request. */
+  detail: string | undefined;
+  /** What it asks for of that one: `chat`, for its chat. */
+  part: string | undefined;
   onSignedOut: () => void;
 }) {
+  const incoming = useIncoming(views.incoming, `${showing}/${detail ?? ''}`, onSignedOut);
+  const unrouted = incoming.queue?.unrouted ?? 0;
+
   return (
     <>
       <nav className="support-tabs" aria-label="Admin console">
         {views.incoming ? (
           <a href="#/support/incoming" aria-current={showing === 'incoming' ? 'page' : undefined}>
             Incoming
+            {unrouted === 0 ? null : (
+              <span className="support-tab-count">
+                {unrouted}
+                <span className="visually-hidden"> to route</span>
+              </span>
+            )}
           </a>
         ) : null}
         {views.setUp ? (
@@ -46,19 +62,14 @@ export function AdminConsole({
         ) : showing === 'settings' ? (
           <SettingsView onSignedOut={onSignedOut} />
         ) : (
-          <Incoming />
+          <Incoming
+            incoming={incoming}
+            number={detail}
+            chat={part === 'chat'}
+            onSignedOut={onSignedOut}
+          />
         )}
       </section>
-    </>
-  );
-}
-
-/** Every request nobody has routed yet. Empty until requests can be made, and #325 lists them. */
-function Incoming() {
-  return (
-    <>
-      <h1 className="support-title">Incoming</h1>
-      <p className="support-empty">New requests will show up here.</p>
     </>
   );
 }

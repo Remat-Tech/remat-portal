@@ -83,6 +83,8 @@ import type { SupportRoleRepository } from './apps/support/role.db.js';
 import { RoleService as SupportRoleService } from './apps/support/role.service.js';
 import { supportRoutes } from './apps/support/routes.js';
 import type { SupportRequestRepository } from './apps/support/request.db.js';
+import type { SupportQueueRepository } from './apps/support/queue.db.js';
+import { QueueService as SupportQueueService } from './apps/support/queue.service.js';
 import { SupportFiles } from './apps/support/attachment.files.js';
 import { RequestService as SupportRequestService } from './apps/support/request.service.js';
 import type { SupportSetupRepository } from './apps/support/setup.db.js';
@@ -262,6 +264,8 @@ export interface Application {
   supportSetup?: SupportSetupRepository;
   /** #319. Raising a request, which everybody does. Mounted with `supportSetup`, whose types it offers. */
   supportRequests?: SupportRequestRepository;
+  /** #325. The queues requests are worked from. */
+  supportQueues?: SupportQueueRepository;
   /** #293. Product lines and products. Optional, so a test app without them has no setup routes. */
   clientsProducts?: ClientsProductRepository;
   /** #276. Clients themselves. Optional, so a test app without them has no client routes. */
@@ -836,6 +840,10 @@ export function buildApp(parts: Application): Express {
                 /* #324. The same storage and scanner as leave's and clients'. */
                 new SupportFiles(parts.storage, parts.scanner),
               ),
+        queues:
+          parts.supportQueues === undefined
+            ? undefined
+            : new SupportQueueService(parts.guard, supportRoles, parts.supportQueues),
       }),
     );
   }

@@ -11637,6 +11637,20 @@ button.support-pill {
   color: var(--sp-solid-ink);
 }
 
+/* How many wait to be routed, on the Incoming tab. */
+.support-tab-count {
+  display: inline-block;
+  min-width: 1.35rem;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--sp-rust);
+  color: var(--sp-card);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .support-panel {
   padding: 1.75rem 1.5rem 2rem;
   border: 1px solid var(--sp-panel-line);
@@ -12024,6 +12038,11 @@ a.support-button {
   border: 1.5px solid var(--sp-gold);
 }
 
+/* Incoming, #325: those an agent handed back. */
+.support-request.is-returned {
+  border-color: var(--sp-rust);
+}
+
 .support-request-head {
   display: flex;
   flex-wrap: wrap;
@@ -12070,6 +12089,56 @@ a.support-button {
   font-size: 0.8rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.support-facet.is-returned {
+  border: 1.5px solid var(--sp-rust);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--sp-rust);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A long title or reason wraps in its own half, so the times stay in line down the right. */
+@media (min-width: 48rem) {
+  .support-incoming-list .support-request-head {
+    flex-wrap: nowrap;
+  }
+
+  .support-incoming-list .support-request-tags {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+    max-width: 55%;
+  }
+}
+
+.support-wait {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.support-wait.is-pressing,
+.support-tiles > .is-pressing dd {
+  color: var(--sp-rust);
+}
+
+.support-returned {
+  margin: 0 0 1.1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sp-rust);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.support-returned strong {
+  display: block;
+  color: var(--sp-rust);
+}
+
+.support-incoming-skeleton {
+  height: 20rem;
+  border-radius: 1.25rem;
 }
 
 /* New in the blues, Waiting on you outlined in gold, Resolved in ink, the rest grey, and Closed
@@ -12246,6 +12315,31 @@ a.support-button {
   color: var(--sp-ink-soft);
   font-size: 1.4rem;
   line-height: 1;
+}
+
+/* The audit log's page controls, in Support's colours. #325. */
+.support-pager {
+  margin-top: 1.1rem;
+  padding-top: 0;
+  border-top: 0;
+  color: var(--sp-ink-soft);
+  font-size: 0.875rem;
+}
+
+/* The chat opened at the foot of an incoming request, under its card. #325. */
+.support-chat-below {
+  display: grid;
+  gap: 1.1rem;
+  scroll-margin-top: 1rem;
+}
+
+.support-chat-below .support-conversation,
+.support-chat-below > .notice {
+  margin: 0;
+}
+
+.support-chat-link[aria-expanded='true'] .support-chat-link-arrow {
+  transform: rotate(90deg);
 }
 
 .support-conversation {
