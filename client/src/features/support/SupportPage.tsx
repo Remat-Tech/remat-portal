@@ -27,7 +27,8 @@ export type SupportView =
  * Two consoles so far, each picked from the pill in the middle of the bar by whoever has more
  * than one: My requests at `#/support/mine`, everybody's, with its New request form at
  * `#/support/new` (#319), the confirmation after it at `#/support/submitted/<number>` (#320) and
- * each request's own page at `#/support/requests/<number>` (#322); and the Admin Console, whose Incoming
+ * each request's own page at `#/support/requests/<number>` (#322), with its chat at `/chat` under
+ * that; and the Admin Console, whose Incoming
  * tab is at `#/support/incoming` (an admin's), whose Settings tab is at `#/support/settings` (an
  * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
  * else (the user, 10 December 2026). Which are drawn is the server's answer, from
@@ -42,7 +43,7 @@ export function SupportPage({
   initials: string;
   onSignedOut: () => void;
 }) {
-  const [asked, detail] = useSupportAddress().split('/');
+  const [asked, detail, part] = useSupportAddress().split('/');
 
   /* Undefined until the server has answered. */
   const [views, setViews] = useState<SupportViews | undefined>(undefined);
@@ -138,7 +139,12 @@ export function SupportPage({
           <Submitted number={detail ?? ''} raised={raised} onSignedOut={onSignedOut} />
         ) : showing === 'requests' ? (
           /* Keyed, so that nothing of one request, such as a reply half written, is ever on another. */
-          <RequestPage key={detail ?? ''} number={detail ?? ''} onSignedOut={onSignedOut} />
+          <RequestPage
+            key={detail ?? ''}
+            number={detail ?? ''}
+            chat={part === 'chat'}
+            onSignedOut={onSignedOut}
+          />
         ) : (
           <AdminConsole views={views} showing={showing} onSignedOut={onSignedOut} />
         )}

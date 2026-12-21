@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DOCX,
+  isPlainText,
   PPTX,
   sniffContentType,
   sniffedTypeInWords,
@@ -23,6 +24,31 @@ import {
  *
  * Nothing here is told a name or a claimed type: there is no way to, which is the point.
  */
+
+/* #324: text has no signature, so it is told by what it does not hold. */
+describe('whether the bytes are plain text', () => {
+  it.each([
+    ['a log', Buffer.from('09:14\tVPN dropped\r\n09:19\tVPN dropped\r\n')],
+    ['text in UTF-8', Buffer.from('Café, ₵40 and 你好')],
+    ['text in Windows’ own encoding', Buffer.from([0x43, 0x61, 0x66, 0xe9, 0x20, 0x93, 0x94])],
+    ['a log as PowerShell writes one', Buffer.from('\ufeffVPN dropped\r\n', 'utf16le')],
+    ['the same the other way round', Buffer.from('\ufeffVPN dropped', 'utf16le').swap16()],
+    ['a log with colours in it', Buffer.from('\u001b[31mfailed\u001b[0m\n')],
+  ])('says so of %s', (_what, content) => {
+    expect(isPlainText(content)).toBe(true);
+  });
+
+  it.each([
+    ['a program', A_PROGRAM],
+    ['a zip', A_PLAIN_ZIP],
+    ['a picture', A_PNG],
+    ['a program marked as UTF-16', Buffer.concat([Buffer.from([0xff, 0xfe]), A_PROGRAM])],
+    ['text with a zero byte in it', Buffer.from('VPN\0dropped')],
+    ['nothing at all', Buffer.alloc(0)],
+  ])('does not say so of %s', (_what, content) => {
+    expect(isPlainText(content)).toBe(false);
+  });
+});
 
 describe('what the bytes say a file is', () => {
   it('reads a PDF, a JPG and a PNG from how they start', () => {

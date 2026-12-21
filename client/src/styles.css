@@ -12124,7 +12124,8 @@ a.support-button {
 }
 
 /* One request, #322, as the Agent Console mockup draws it: the number and title with the status
-   beside them, its details in tiles, then the conversation and the reply box in cards. */
+   beside them, and its details in tiles; and, on its chat, the conversation and the reply box in
+   cards. */
 .support-request-page {
   max-width: 62rem;
   margin: 0 auto;
@@ -12186,6 +12187,65 @@ a.support-button {
   margin: 0.1rem 0 0;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+/* What was asked, #324: a box under the tiles, headed as they are. */
+.support-asked {
+  margin: 0 0 1.1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 1rem;
+  background: var(--sp-card);
+}
+
+.support-asked h2 {
+  margin: 0 0 0.3rem;
+  color: var(--sp-ink-soft);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.support-asked p {
+  margin: 0;
+}
+
+.support-asked .support-files {
+  margin-top: 0.6rem;
+}
+
+/* The way into the chat, the whole card of it. */
+.support-chat-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 1rem;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  text-decoration: none;
+}
+
+.support-chat-link:hover {
+  border-color: var(--sp-ink-soft);
+}
+
+.support-chat-link-name {
+  flex: 1;
+  font-weight: 700;
+}
+
+.support-chat-link .support-unread {
+  padding: 0 0.6rem;
+}
+
+.support-chat-link-arrow {
+  color: var(--sp-ink-soft);
+  font-size: 1.4rem;
+  line-height: 1;
 }
 
 .support-conversation {
@@ -12292,8 +12352,126 @@ a.support-button {
   margin: 0;
 }
 
-.support-reply .support-button {
-  justify-self: end;
+/* The paper clip on the left, as the mockup has it, and what sends it on the right. */
+.support-reply-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.support-attach {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 50%;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  cursor: pointer;
+}
+
+.support-attach svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.support-attach:hover:not(:disabled) {
+  border-color: var(--sp-ink-soft);
+}
+
+.support-attach:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Files, #324: a chip each, whether chosen and not yet sent or on a message. */
+.support-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-bubble .support-files {
+  margin-top: 0.45rem;
+}
+
+.support-form-field .support-files {
+  margin-top: 0.6rem;
+}
+
+.support-file {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--sp-card-line);
+  /* Round on one line, and clear of the words on several. */
+  border-radius: 1rem;
+  background: var(--sp-panel);
+  color: var(--sp-ink);
+  font-size: 0.85rem;
+}
+
+/* A long name breaks onto another line rather than off a phone. */
+.support-file-name {
+  overflow-wrap: anywhere;
+}
+
+a.support-file {
+  text-decoration: none;
+}
+
+a.support-file:hover .support-file-name {
+  text-decoration: underline;
+}
+
+.support-file-remove {
+  flex: none;
+  margin: 0 -0.5rem 0 0.25rem;
+  padding: 0 0.45rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.support-files-error {
+  margin-top: 0.6rem;
+}
+
+.support-reply .support-files-error {
+  margin-top: 0;
+}
+
+.support-file-area {
+  width: 100%;
+  padding: 1.25rem 1rem;
+  border: 1.5px dashed var(--sp-card-line);
+  border-radius: 0.75rem;
+  background: var(--sp-card);
+  color: var(--sp-ink-soft);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.support-file-area:hover:not(:disabled),
+.support-file-area.is-over {
+  border-color: var(--sp-ink-soft);
+  color: var(--sp-ink);
+}
+
+.support-form-field.has-error .support-file-area {
+  border-color: var(--sp-warn);
 }
 
 .support-closed {

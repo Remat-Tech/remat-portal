@@ -1,12 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import {
-  InvalidKey,
-  KEY_PATTERN,
-  ObjectNotFound,
-  type Storage,
-  type StoredObject,
-} from './storage.js';
+import { issueKey, ObjectNotFound, pathOf, type Storage, type StoredObject } from './storage.js';
 
 export interface SupabaseStorageOptions {
   url: string;
@@ -35,13 +29,10 @@ export class SupabaseStorage implements Storage {
     this.#bucket = bucket;
   }
 
-  async put(content: Buffer): Promise<StoredObject> {
-    // 32 random bytes, as the local driver. Not a hash of the content: naming a
-    // file after its bytes would let anyone holding a copy confirm it was
-    // uploaded, and would collide for two people uploading the same certificate.
-    const key = randomBytes(32).toString('hex');
+  async put(content: Buffer, folder?: string): Promise<StoredObject> {
+    const key = issueKey(folder);
 
-    const { error } = await this.#objects().upload(this.#pathFor(key), content, {
+    const { error } = await this.#objects().upload(pathOf(key), content, {
       // The real type is on the attachment row. Storage says nothing, so a
       // bucket served directly could never render one of these inline.
       contentType: 'application/octet-stream',
@@ -61,7 +52,7 @@ export class SupabaseStorage implements Storage {
   }
 
   async get(key: string): Promise<Buffer> {
-    const { data, error } = await this.#objects().download(this.#pathFor(key));
+    const { data, error } = await this.#objects().download(pathOf(key));
 
     if (error) {
       if (isMissing(error)) throw new ObjectNotFound(key);
@@ -80,7 +71,7 @@ export class SupabaseStorage implements Storage {
    */
   async linkTo(key: string, downloadAs?: string): Promise<string | undefined> {
     const { data, error } = await this.#objects().createSignedUrl(
-      this.#pathFor(key),
+      pathOf(key),
       this.#signedUrlSeconds,
       /* Saved under the name somebody gave it rather than its key (#281). */
       downloadAs === undefined ? undefined : { download: downloadAs },
@@ -97,7 +88,7 @@ export class SupabaseStorage implements Storage {
   }
 
   async delete(key: string): Promise<void> {
-    const { error } = await this.#objects().remove([this.#pathFor(key)]);
+    const { error } = await this.#objects().remove([pathOf(key)]);
 
     // A missing object is the idempotence the interface promises: the NFR SEC 06
     // retention job reruns over its own work.
@@ -108,17 +99,6 @@ export class SupabaseStorage implements Storage {
 
   #objects() {
     return this.#client.storage.from(this.#bucket);
-  }
-
-  /** Maps a key to an object path, and refuses anything this storage did not issue. */
-  #pathFor(key: string): string {
-    // A key reaches here from the database, so it is checked rather than trusted.
-    if (!KEY_PATTERN.test(key)) {
-      throw new InvalidKey();
-    }
-
-    // Two levels of fan out, as the local driver has.
-    return `${key.slice(0, 2)}/${key.slice(2, 4)}/${key}`;
   }
 }
 

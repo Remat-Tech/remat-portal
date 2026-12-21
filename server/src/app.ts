@@ -83,6 +83,7 @@ import type { SupportRoleRepository } from './apps/support/role.db.js';
 import { RoleService as SupportRoleService } from './apps/support/role.service.js';
 import { supportRoutes } from './apps/support/routes.js';
 import type { SupportRequestRepository } from './apps/support/request.db.js';
+import { SupportFiles } from './apps/support/attachment.files.js';
 import { RequestService as SupportRequestService } from './apps/support/request.service.js';
 import type { SupportSetupRepository } from './apps/support/setup.db.js';
 import { SetupService as SupportSetupService } from './apps/support/setup.service.js';
@@ -832,6 +833,8 @@ export function buildApp(parts: Application): Express {
                 supportRoles,
                 parts.supportRequests,
                 parts.supportSetup,
+                /* #324. The same storage and scanner as leave's and clients'. */
+                new SupportFiles(parts.storage, parts.scanner),
               ),
       }),
     );

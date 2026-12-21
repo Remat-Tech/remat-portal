@@ -65,6 +65,28 @@ export function sniffContentType(content: Buffer): SniffedType | null {
   return null;
 }
 
+/**
+ * Whether the bytes are plain text: a log, a list, a CSV. Text has no signature of its own, so this
+ * looks for what binary files have and text does not: control characters. UTF-16 is read as what it
+ * says it is, since that is how Windows PowerShell writes a log. Escapes are let be, for the
+ * colours in one.
+ *
+ * It cannot say what the text is for, a script being text too, so a caller that minds asks for a
+ * name that says so as well (#324).
+ */
+export function isPlainText(content: Buffer): boolean {
+  /* As Latin-1 every byte is one character, so each is judged as itself. */
+  const encoding = startsWith(content, [0xff, 0xfe])
+    ? 'utf-16le'
+    : startsWith(content, [0xfe, 0xff])
+      ? 'utf-16be'
+      : 'latin1';
+  const text = new TextDecoder(encoding).decode(content);
+
+  // eslint-disable-next-line no-control-regex -- control characters are what it is looking for.
+  return text !== '' && !/[\x00-\x08\x0b\x0e-\x1a\x1c-\x1f\x7f]/.test(text);
+}
+
 function startsWith(content: Buffer, magic: readonly number[]): boolean {
   return content.byteLength >= magic.length && magic.every((byte, at) => content[at] === byte);
 }

@@ -1,5 +1,7 @@
 /** Attachment storage. NFR SEC 04. */
 
+import { randomBytes, randomUUID } from 'node:crypto';
+
 /** What `put` recorded. */
 export interface StoredObject {
   /** Opaque handle. */
@@ -28,10 +30,14 @@ export class InvalidKey extends Error {
 export interface Storage {
   /**
    * Writes bytes and issues a key for them. The key is generated here, not
-   * supplied by the caller, so that no part of the application decides where
-   * anything is kept or can arrange for two attachments to collide.
+   * supplied by the caller, so that no part of the application can arrange for
+   * two attachments to collide.
+   *
+   * `folder`, where given, is where in the bucket it goes, such as
+   * `support/SUP-2026-000123`: support's files are kept by their request (#324).
+   * The name in it is still issued here.
    */
-  put(content: Buffer): Promise<StoredObject>;
+  put(content: Buffer, folder?: string): Promise<StoredObject>;
 
   /** Throws {@link ObjectNotFound} if the key has no object. */
   get(key: string): Promise<Buffer>;
@@ -67,3 +73,41 @@ export interface Storage {
  * where holding a file in memory matters, this is the signature to revisit.
  */
 export const KEY_PATTERN = /^[0-9a-f]{64}$/;
+
+/* Names with nothing in them that climbs or roots a path: no dot, no backslash, no colon. */
+const FOLDER = '[A-Za-z0-9-]+(?:/[A-Za-z0-9-]+)*';
+const FOLDER_PATTERN = new RegExp(`^${FOLDER}$`);
+const FOLDER_KEY_PATTERN = new RegExp(`^${FOLDER}/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`);
+
+/**
+ * A key nobody could guess: 32 random bytes, or in a folder a random UUID. Not a hash of the
+ * content: naming a file after its bytes would let anyone holding a copy of a document confirm it
+ * had been uploaded, and would give two people who upload the same certificate the same key.
+ */
+export function issueKey(folder?: string): string {
+  if (folder === undefined) {
+    return randomBytes(32).toString('hex');
+  }
+  if (!FOLDER_PATTERN.test(folder)) {
+    throw new InvalidKey();
+  }
+
+  return `${folder}/${randomUUID()}`;
+}
+
+/**
+ * Where a key's object is, under the driver's own root. Refuses anything {@link issueKey} did not
+ * issue: a key comes from the database, so it is checked rather than trusted.
+ */
+export function pathOf(key: string): string {
+  if (FOLDER_KEY_PATTERN.test(key)) {
+    return key;
+  }
+  if (!KEY_PATTERN.test(key)) {
+    throw new InvalidKey();
+  }
+
+  /* Two levels of fan out. A single directory holding every attachment gets slow to list and
+     unpleasant to work with once there are thousands. */
+  return `${key.slice(0, 2)}/${key.slice(2, 4)}/${key}`;
+}

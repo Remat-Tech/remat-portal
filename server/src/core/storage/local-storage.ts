@@ -1,10 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import {
   InvalidKey,
-  KEY_PATTERN,
+  issueKey,
   ObjectNotFound,
+  pathOf,
   type Storage,
   type StoredObject,
 } from './storage.js';
@@ -18,12 +19,8 @@ export class LocalStorage implements Storage {
     this.#root = resolve(root);
   }
 
-  async put(content: Buffer): Promise<StoredObject> {
-    // 32 random bytes, not a hash of the content. Naming a file after its
-    // contents would let anyone holding a copy of a document confirm it had
-    // been uploaded, and would give two people who upload the same certificate
-    // the same key.
-    const key = randomBytes(32).toString('hex');
+  async put(content: Buffer, folder?: string): Promise<StoredObject> {
+    const key = issueKey(folder);
     const path = this.#pathFor(key);
 
     await mkdir(dirname(path), { recursive: true });
@@ -66,13 +63,7 @@ export class LocalStorage implements Storage {
 
   /** Maps a key to a path, and refuses anything this storage did not issue. */
   #pathFor(key: string): string {
-    if (!KEY_PATTERN.test(key)) {
-      throw new InvalidKey();
-    }
-
-    // Two levels of fan out. A single directory holding every attachment gets
-    // slow to list and unpleasant to work with once there are thousands.
-    const path = resolve(join(this.#root, key.slice(0, 2), key.slice(2, 4), key));
+    const path = resolve(join(this.#root, pathOf(key)));
 
     if (path !== this.#root && !path.startsWith(this.#root + sep)) {
       throw new InvalidKey();

@@ -4,12 +4,15 @@
  * Raising, and its form, ask `supportPolicy.raiseRequest` first; My requests (#321) asks
  * `supportPolicy.seeOwnRequests`; opening one by its number (#320, #322) asks
  * `supportPolicy.seeRequest`, replying on it `supportPolicy.replyTo`, and writing an internal note
- * on it (#323) `supportPolicy.addNote`.
+ * on it (#323) `supportPolicy.addNote`. Having one of its files (#324) asks
+ * `supportPolicy.openFile`.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
 import type { Guard } from '../../core/auth/policy.js';
 import { accessOf } from './access.js';
+import type { SupportFiles } from './attachment.files.js';
+import { type KeptFile, opensInTheBrowser, type SentFile, type StoredFile } from './attachment.js';
 import { messagesShownTo, type ReadingAs, readingAs, supportPolicy } from './policy.js';
 import {
   InvalidSupportRequest,
@@ -21,6 +24,7 @@ import {
   readVisibility,
   type RequestForm,
   type RequestPage,
+  SupportRequestClosed,
 } from './request.js';
 import type { NumberedRequest, SupportRequestRepository } from './request.db.js';
 import type { SupportRoleRepository } from './role.db.js';
@@ -32,6 +36,7 @@ export class RequestService {
     private readonly grants: Pick<SupportRoleRepository, 'rolesOf'>,
     private readonly requests: SupportRequestRepository,
     private readonly lists: Pick<SupportSetupRepository, 'offeredTypes' | 'suggestablePriorities'>,
+    private readonly files: SupportFiles,
   ) {}
 
   /**
@@ -65,8 +70,10 @@ export class RequestService {
    * The type must be one offered now, so one retired since the form was opened is refused with a
    * way forward. A priority suggested where the admin has since turned suggesting off is dropped,
    * as the form would not have asked for it.
+   *
+   * With its files, all of them or not at all (#324).
    */
-  async raise(actor: Actor, body: unknown): Promise<RaisedRequest> {
+  async raise(actor: Actor, body: unknown, sent: readonly SentFile[]): Promise<RaisedRequest> {
     this.guard.enforce(supportPolicy.raiseRequest(actor));
 
     const request = readNewRequest(body);
@@ -90,12 +97,21 @@ export class RequestService {
       throw new InvalidSupportRequest('priority', 'Choose one of the priorities, or none.');
     }
 
-    const number = await this.requests.raise(actor.employeeId as string, {
-      ...request,
-      priority,
-    });
+    const files = await this.files.check(sent);
+    let kept: StoredFile[] = [];
 
-    return { number, status: 'NEW', requestType: type.name };
+    try {
+      const number = await this.requests.raise(
+        actor.employeeId as string,
+        { ...request, priority },
+        async (given) => (kept = await this.files.keep(given, files)),
+      );
+
+      return { number, status: 'NEW', requestType: type.name };
+    } catch (error) {
+      await this.files.discard(kept);
+      throw error;
+    }
   }
 
   /**
@@ -130,6 +146,15 @@ export class RequestService {
    */
   async open(actor: Actor, number: string): Promise<RequestPage> {
     const { request, reading, employeeId } = await this.theirs(actor, number, 'seeRequest');
+    const shown = messagesShownTo(reading);
+    const [messages, files] = await Promise.all([
+      this.requests.messages(request.id, employeeId, shown),
+      this.requests.files(request.id, shown),
+    ]);
+    const filesOn = (on: string | null) =>
+      files
+        .filter((one) => one.messageId === on)
+        .map(({ id, name, contentType, sizeBytes }) => ({ id, name, contentType, sizeBytes }));
 
     return {
       number: request.number,
@@ -137,30 +162,89 @@ export class RequestService {
       requestType: request.requestType,
       title: request.title,
       description: request.description,
+      files: filesOn(null),
       priority: request.priority,
       createdAt: request.createdAt,
       requester: request.requester,
       reading,
-      messages: await this.requests.messages(request.id, employeeId, messagesShownTo(reading)),
+      messages: messages.map((one) => ({ ...one, files: filesOn(one.id) })),
     };
   }
 
   /**
    * Adds a public reply, or an internal note where it says so (#323), and answers with the request
    * as it now stands, so whatever else has changed since the page was opened is shown with it. A
-   * message overwrites nothing, so a change does not
-   * stop it; only a Closed request does (the user, 21 December 2026). #322.
+   * message overwrites nothing, so a change does not stop it; only a Closed request does (the user,
+   * 21 December 2026). #322. With its files, all of them or not at all (#324).
    */
-  async addMessage(actor: Actor, number: string, body: unknown): Promise<RequestPage> {
+  async addMessage(
+    actor: Actor,
+    number: string,
+    body: unknown,
+    sent: readonly SentFile[],
+  ): Promise<RequestPage> {
     const { request, reading, employeeId } = await this.theirs(
       actor,
       number,
       readVisibility(body) === 'INTERNAL' ? 'addNote' : 'replyTo',
     );
 
-    await this.requests.addMessage(request.id, employeeId, reading, readMessage(body));
+    const message = readMessage(body, sent.length > 0);
+    /* Asked again as the message goes in, with the request locked. Here so no file is kept first. */
+    if (request.status === 'CLOSED') {
+      throw new SupportRequestClosed();
+    }
+
+    const kept = await this.files.keep(request.number, await this.files.check(sent));
+
+    try {
+      await this.requests.addMessage(request.id, employeeId, reading, message, kept);
+    } catch (error) {
+      await this.files.discard(kept);
+      throw error;
+    }
 
     return this.open(actor, number);
+  }
+
+  /**
+   * A file, to be saved: asked about on every request, so a link in somebody else's hands is no
+   * use to them (SUP 69). A short lived signed address where storage mints one, and otherwise, as
+   * in development and tests, the bytes. #324.
+   */
+  async download(
+    actor: Actor,
+    id: string,
+  ): Promise<{ file: KeptFile; url: string } | { file: KeptFile; content: Buffer }> {
+    const file = await this.theirFile(actor, id);
+    const url = await this.files.linkTo(file);
+
+    return url === undefined ? { file, content: await this.files.read(file) } : { file, url };
+  }
+
+  /**
+   * A file, to be shown in the browser, under every rule {@link download} has: a PDF or a picture
+   * (the user, 21 December 2026). Null for any other, which is downloaded.
+   */
+  async view(actor: Actor, id: string): Promise<{ file: KeptFile; content: Buffer } | null> {
+    const file = await this.theirFile(actor, id);
+
+    return opensInTheBrowser(file.contentType)
+      ? { file, content: await this.files.read(file) }
+      : null;
+  }
+
+  private async theirFile(actor: Actor, id: string): Promise<KeptFile> {
+    const [found, access] = await Promise.all([
+      /* Ids are digits, as every BIGSERIAL is. */
+      /^\d{1,18}$/.test(id) ? this.requests.file(id) : undefined,
+      accessOf(actor, this.grants),
+    ]);
+
+    this.guard.enforce(supportPolicy.openFile(actor, access, id, found ?? null));
+
+    /* The policy lets through only a file that was found. */
+    return found as KeptFile;
   }
 
   /** Remembers how far the actor has read a request's conversation (SUP 42). #322. */

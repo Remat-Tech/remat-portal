@@ -13,6 +13,7 @@ import {
 } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { InfoTip } from '../clients/ui';
+import { FileArea, useFiles } from './Files';
 
 /**
  * The New request form, from the user's mockup: everybody's. #319, Support SRS SUP 01 to SUP 06.
@@ -160,6 +161,7 @@ function RequestFields({
   const [description, setDescription] = useState('');
   /* The code suggested, or empty for none. */
   const [priority, setPriority] = useState('');
+  const files = useFiles();
   const [sending, setSending] = useState(false);
   /* Each beside its box. */
   const [errors, setErrors] = useState<Errors>({});
@@ -202,12 +204,15 @@ function RequestFields({
 
     setSending(true);
 
-    raiseSupportRequest({
-      requestTypeId: typeId,
-      title,
-      description,
-      priority: priority === '' ? null : priority,
-    })
+    raiseSupportRequest(
+      {
+        requestTypeId: typeId,
+        title,
+        description,
+        priority: priority === '' ? null : priority,
+      },
+      files.files,
+    )
       .then(onRaised)
       .catch((error: unknown) => {
         if (isNotSignedIn(error)) {
@@ -219,6 +224,8 @@ function RequestFields({
           const named = { [refused.field]: refused.what };
           setErrors(named);
           focusFirst(named);
+        } else if (refused.field === 'files') {
+          files.refuse(refused.what);
         } else {
           setProblem(refused);
         }
@@ -317,6 +324,8 @@ function RequestFields({
           }}
         />
       )}
+
+      <FileArea chosen={files} disabled={sending} />
 
       {problem === undefined ? null : <Notice problem={problem} />}
 

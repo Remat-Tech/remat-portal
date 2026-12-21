@@ -5104,6 +5104,59 @@ export interface SupportRaisedRequest extends SupportRequestAtAGlance {
   status: 'NEW';
 }
 
+/** A file on a request or on one of its messages. #324. */
+export interface SupportFile {
+  id: string;
+  name: string;
+  /** What its bytes are, by the server. */
+  contentType: string;
+  sizeBytes: number;
+}
+
+/** How many files go with a request or a message, and how big each may be, as the server has it. */
+export const SUPPORT_FILES = 5;
+export const SUPPORT_FILE_BYTES = 10 * 1024 * 1024;
+/** What the file chooser offers. The server decides, from the bytes. */
+export const SUPPORT_FILE_ACCEPT = '.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.txt,.log,.csv';
+
+/** Where a file is saved from. */
+export function supportFileDownloadPath(id: string): string {
+  return `/api/support/attachments/${encodeURIComponent(id)}`;
+}
+
+/** Where a PDF or a picture is shown. */
+export function supportFileOpenPath(id: string): string {
+  return `/api/support/attachments/${encodeURIComponent(id)}/open`;
+}
+
+/** Sends words and files together, as a multipart form. */
+async function sendForm<T>(
+  path: string,
+  fields: Record<string, string | null>,
+  files: File[],
+): Promise<T> {
+  const form = new FormData();
+
+  for (const [name, value] of Object.entries(fields)) {
+    if (value !== null) {
+      form.append(name, value);
+    }
+  }
+  for (const file of files) {
+    form.append('files', file);
+  }
+
+  /* No content type: the browser writes it, with the boundary it chose. */
+  const response = await send(path, { method: 'POST', credentials: 'same-origin', body: form });
+  const payload: unknown = await response.json().catch(() => undefined);
+
+  if (!response.ok) {
+    throw errorFrom(response.status, payload);
+  }
+
+  return payload as T;
+}
+
 /** One message in a request's conversation, as whoever is reading sees it. #322. */
 export interface SupportMessage {
   id: string;
@@ -5113,7 +5166,9 @@ export interface SupportMessage {
   mine: boolean;
   /** An internal note, which the requester is never sent. #323. */
   internal: boolean;
+  /** Empty where it is files alone. */
   body: string;
+  files: SupportFile[];
   at: string;
   /** From somebody else, since the reader last read the conversation. */
   isNew: boolean;
@@ -5123,6 +5178,8 @@ export interface SupportMessage {
 export interface SupportRequestPage extends SupportRequestAtAGlance {
   title: string;
   description: string;
+  /** Those sent with the request itself. */
+  files: SupportFile[];
   /** Confirmed, else suggested, else null: nobody chose one yet. */
   priority: string | null;
   createdAt: string;
@@ -5154,11 +5211,12 @@ export async function writeOnSupportRequest(
   number: string,
   body: string,
   visibility: 'PUBLIC' | 'INTERNAL',
+  files: File[],
 ): Promise<SupportRequestPage> {
-  return request<SupportRequestPage>(
-    'POST',
+  return sendForm<SupportRequestPage>(
     `/api/support/requests/${encodeURIComponent(number)}/messages`,
     { body, visibility },
+    files,
   );
 }
 
@@ -5176,8 +5234,9 @@ export function isSupportRequestClosed(error: unknown): boolean {
 
 export async function raiseSupportRequest(
   newRequest: SupportNewRequest,
+  files: File[],
 ): Promise<SupportRaisedRequest> {
-  return request<SupportRaisedRequest>('POST', '/api/support/requests', newRequest);
+  return sendForm<SupportRaisedRequest>('/api/support/requests', { ...newRequest }, files);
 }
 
 /** The longest title a request may have, as the server holds it to (SUP 04). */

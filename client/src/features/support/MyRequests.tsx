@@ -231,7 +231,7 @@ function WaitingBanner({ request }: { request: SupportMyRequest & { waitingOn: s
         {request.waitingOn} needs more information on{' '}
         <span className="support-number">{request.number}</span>.
       </p>
-      <a href={requestAddress(request.number)}>
+      <a href={chatAddress(request.number)}>
         Reply<span className="visually-hidden"> on {request.number}</span>
       </a>
     </li>
@@ -307,6 +307,11 @@ function Skeletons() {
 /** Where a request opens: its own page, RequestPage.tsx (#322). */
 export function requestAddress(number: string): string {
   return `#/support/requests/${number}`;
+}
+
+/** Where its chat opens: straight to the question, from the Reply on a waiting request's banner. */
+export function chatAddress(number: string): string {
+  return `${requestAddress(number)}/chat`;
 }
 
 /** "today", "yesterday", or the day, as the reader's own browser writes one, "21 Nov". */

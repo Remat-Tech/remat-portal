@@ -4,31 +4,68 @@ import {
   isSupportRequestClosed,
   markSupportRequestRead,
   SUPPORT_MESSAGE_LENGTH,
+  type SupportFile,
   type SupportRequestPage,
   supportRequestPage,
   writeOnSupportRequest,
 } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
-import { dayInWords } from './MyRequests';
+import {
+  AttachButton,
+  type ChosenFiles,
+  ChosenList,
+  FilesError,
+  SentFiles,
+  useFiles,
+} from './Files';
+import { chatAddress, dayInWords, requestAddress } from './MyRequests';
 import { StatusBadge } from './status';
 
 /**
- * One request and its whole conversation, at `#/support/requests/<number>`: for its requester, the
- * agent it is assigned to, and an admin. #322, SRS SUP 37 to SUP 42, drawn as the conversation in
- * the user's Agent Console mockup.
+ * One request, for its requester, the agent it is assigned to, and an admin. #322, SRS SUP 37 to
+ * SUP 42. Two screens (the user, 21 December 2026): its details at `#/support/requests/<number>`,
+ * and from there its chat at `#/support/requests/<number>/chat`, drawn as the conversation in the
+ * user's Agent Console mockup.
  *
  * For anybody else the server answers not found, as for a number that is nobody's (SUP 65).
  */
-export function RequestPage({ number, onSignedOut }: { number: string; onSignedOut: () => void }) {
+export function RequestPage({
+  number,
+  chat,
+  onSignedOut,
+}: {
+  number: string;
+  /** Whether its chat is open, rather than its details. */
+  chat: boolean;
+  onSignedOut: () => void;
+}) {
   const [request, setRequest] = useState<SupportRequestPage | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  /* Kept here rather than in the reply box, so it outlasts the box when the request closes. */
+  /* Kept here rather than in the reply box, with its files, so they outlast the box when the request
+     closes, and a look back at the details. */
   const [draft, setDraft] = useState('');
+  const files = useFiles();
   /* Whether what they are writing is an internal note (#323). A public reply when the page opens;
      after a note it stays a note, so that a second one typed straight after never goes to the
      requester by accident (the user, 21 December 2026). */
   const [asNote, setAsNote] = useState(false);
+  /* The last message read here, so the details do not go on calling it new. */
+  const [read, setRead] = useState<string | undefined>(undefined);
+
+  /* Read as far as the last message drawn, once the chat is open and never from the details. What
+     was new stays marked until the next load; if this does not arrive, it is only marked new once
+     more. */
+  const markRead = useCallback(
+    (shown: SupportRequestPage) => {
+      const last = shown.messages.at(-1)?.id;
+      if (last !== undefined) {
+        setRead(last);
+        markSupportRequestRead(number, last).catch(() => undefined);
+      }
+    },
+    [number],
+  );
 
   const load = useCallback(() => {
     setLoading(true);
@@ -37,6 +74,9 @@ export function RequestPage({ number, onSignedOut }: { number: string; onSignedO
       .then((found) => {
         setRequest(found);
         setProblem(undefined);
+        if (chat) {
+          markRead(found);
+        }
       })
       .catch((error: unknown) => {
         if (isNotSignedIn(error)) {
@@ -48,18 +88,13 @@ export function RequestPage({ number, onSignedOut }: { number: string; onSignedO
       .finally(() => {
         setLoading(false);
       });
-  }, [number, onSignedOut]);
+  }, [number, chat, markRead, onSignedOut]);
 
+  /* Again on going from one screen to the other, so each shows what is there now, from its top. */
   useEffect(load, [load]);
-
-  /* Read as far as the last message drawn. What was new stays marked until the next load; if this
-     does not arrive, it is only marked new once more. */
-  const last = request?.messages.at(-1)?.id;
   useEffect(() => {
-    if (last !== undefined) {
-      markSupportRequestRead(number, last).catch(() => undefined);
-    }
-  }, [number, last]);
+    window.scrollTo(0, 0);
+  }, [chat]);
 
   if (request === undefined) {
     return problem !== undefined ? (
@@ -70,6 +105,63 @@ export function RequestPage({ number, onSignedOut }: { number: string; onSignedO
   }
 
   const isRequester = request.reading === 'REQUESTER';
+
+  if (chat) {
+    return (
+      <section
+        className="support-panel support-request-page"
+        aria-labelledby="support-request-title"
+      >
+        <a className="support-back" href={requestAddress(request.number)}>
+          <span aria-hidden="true">←</span> Back to request
+        </a>
+
+        <div className="support-request-page-head">
+          <div>
+            <p className="support-number">{request.number}</p>
+            <h1 id="support-request-title" className="support-title">
+              <span className="visually-hidden">Chat: </span>
+              {request.title}
+            </h1>
+          </div>
+        </div>
+
+        {problem === undefined ? null : (
+          <Notice problem={problem} retrying={loading} onRetry={load} />
+        )}
+
+        <Conversation messages={request.messages} />
+
+        {request.status === 'CLOSED' ? (
+          <Closed isRequester={isRequester} unsent={draft} asNote={asNote} />
+        ) : (
+          <ReplyBox
+            number={request.number}
+            draft={draft}
+            onDraft={setDraft}
+            files={files}
+            mayNote={!isRequester}
+            asNote={asNote}
+            onAsNote={setAsNote}
+            onSent={(now) => {
+              setDraft('');
+              files.clear();
+              setRequest(now);
+              setProblem(undefined);
+              markRead(now);
+            }}
+            onClosed={load}
+            onSignedOut={onSignedOut}
+          />
+        )}
+      </section>
+    );
+  }
+
+  /* Everything, where none has been read here. */
+  const sinceRead = request.messages.slice(
+    request.messages.findIndex((one) => one.id === read) + 1,
+  );
 
   return (
     <section className="support-panel support-request-page" aria-labelledby="support-request-title">
@@ -108,44 +200,51 @@ export function RequestPage({ number, onSignedOut }: { number: string; onSignedO
         <Notice problem={problem} retrying={loading} onRetry={load} />
       )}
 
-      <Conversation request={request} />
-
-      {request.status === 'CLOSED' ? (
-        <Closed isRequester={isRequester} unsent={draft} asNote={asNote} />
-      ) : (
-        <ReplyBox
-          number={request.number}
-          draft={draft}
-          onDraft={setDraft}
-          mayNote={!isRequester}
-          asNote={asNote}
-          onAsNote={setAsNote}
-          onSent={(now) => {
-            setDraft('');
-            setRequest(now);
-            setProblem(undefined);
-          }}
-          onClosed={load}
-          onSignedOut={onSignedOut}
-        />
-      )}
+      <Asked request={request} />
+      <ChatLink number={request.number} unread={sinceRead.filter((one) => one.isNew).length} />
     </section>
   );
 }
 
-/** What was asked, then every message after it, in time order (SUP 37). */
-function Conversation({ request }: { request: SupportRequestPage }) {
+/** Into the chat, with how much of it is new (the user, 21 December 2026). */
+function ChatLink({ number, unread }: { number: string; unread: number }) {
   return (
+    <a className="support-chat-link" href={chatAddress(number)}>
+      <span className="support-chat-link-name">Chat</span>
+      {unread === 0 ? null : <span className="support-unread">{unread} new</span>}
+      <span className="support-chat-link-arrow" aria-hidden="true">
+        ›
+      </span>
+    </a>
+  );
+}
+
+/**
+ * What the requester sent on the form, with its files: on the details, rather than the chat's first
+ * message, where the mockup has it (the user, 21 December 2026). Anybody but the requester is told
+ * who they are.
+ */
+function Asked({ request }: { request: SupportRequestPage }) {
+  return (
+    <section className="support-asked" aria-labelledby="support-asked">
+      <h2 id="support-asked">What's happening</h2>
+      {request.reading === 'REQUESTER' ? null : (
+        <p className="support-bubble-who">{request.requester}</p>
+      )}
+      <p className="support-bubble-text">{request.description}</p>
+      <SentFiles files={request.files} />
+      <time className="support-bubble-when" dateTime={request.createdAt}>
+        {momentInWords(request.createdAt)}
+      </time>
+    </section>
+  );
+}
+
+/** Every message, in time order (SUP 37). Nothing at all before the first. */
+function Conversation({ messages }: { messages: SupportRequestPage['messages'] }) {
+  return messages.length === 0 ? null : (
     <ol className="support-conversation" aria-label="Conversation">
-      <Bubble
-        author={request.requester}
-        mine={request.reading === 'REQUESTER'}
-        internal={false}
-        body={request.description}
-        at={request.createdAt}
-        isNew={false}
-      />
-      {request.messages.map((one) => (
+      {messages.map((one) => (
         <Bubble key={one.id} {...one} />
       ))}
     </ol>
@@ -161,6 +260,7 @@ function Bubble({
   mine,
   internal,
   body,
+  files,
   at,
   isNew,
 }: {
@@ -168,6 +268,7 @@ function Bubble({
   mine: boolean;
   internal: boolean;
   body: string;
+  files: SupportFile[];
   at: string;
   isNew: boolean;
 }) {
@@ -179,7 +280,8 @@ function Bubble({
         {internal ? `Internal note · ${author}` : mine ? 'You' : author}
         {isNew ? <span className="support-bubble-new"> · new</span> : null}
       </p>
-      <p className="support-bubble-text">{body}</p>
+      {body === '' ? null : <p className="support-bubble-text">{body}</p>}
+      <SentFiles files={files} />
       <time className="support-bubble-when" dateTime={at}>
         {momentInWords(at)}
       </time>
@@ -188,7 +290,7 @@ function Bubble({
 }
 
 /**
- * Writing back. Text only until files can be sent (#324; the user, 21 December 2026).
+ * Writing back, with text, files or both (SUP 40, #324).
  *
  * An agent or an admin chooses between a public reply and an internal note. While it is a note the
  * box is drawn as the notes are, and its button says so, so the two are hard to mix up (#323; the
@@ -198,6 +300,7 @@ function ReplyBox({
   number,
   draft,
   onDraft,
+  files,
   mayNote,
   asNote,
   onAsNote,
@@ -208,6 +311,7 @@ function ReplyBox({
   number: string;
   draft: string;
   onDraft: (text: string) => void;
+  files: ChosenFiles;
   /** Whether they are offered the choice: an agent or an admin, never the requester. */
   mayNote: boolean;
   asNote: boolean;
@@ -226,15 +330,19 @@ function ReplyBox({
   const send = () => {
     setProblem(undefined);
     /* The server's own words (request.ts), said before anything is sent. */
-    if (draft.trim() === '') {
-      setError(asNote ? 'Write a note before you add it.' : 'Write a reply before you send it.');
+    if (draft.trim() === '' && files.files.length === 0) {
+      setError(
+        asNote
+          ? 'Write a note or attach a file before you add it.'
+          : 'Write a reply or attach a file before you send it.',
+      );
       return;
     }
 
     setError(undefined);
     setSending(true);
 
-    writeOnSupportRequest(number, draft, asNote ? 'INTERNAL' : 'PUBLIC')
+    writeOnSupportRequest(number, draft, asNote ? 'INTERNAL' : 'PUBLIC', files.files)
       .then(onSent)
       .catch((refusal: unknown) => {
         if (isNotSignedIn(refusal)) {
@@ -248,6 +356,8 @@ function ReplyBox({
         const refused = problemFrom(refusal);
         if (refused.field === 'body') {
           setError(refused.what);
+        } else if (refused.field === 'files') {
+          files.refuse(refused.what);
         } else {
           setProblem(refused);
         }
@@ -319,11 +429,17 @@ function ReplyBox({
         </div>
       </div>
 
+      <ChosenList chosen={files} disabled={sending} />
+      <FilesError chosen={files} id={`${id}-files`} />
+
       {problem === undefined ? null : <Notice problem={problem} />}
 
-      <button type="submit" className="support-button is-go" disabled={sending}>
-        {asNote ? (sending ? 'Adding…' : 'Add note') : sending ? 'Sending…' : 'Send'}
-      </button>
+      <div className="support-reply-foot">
+        <AttachButton chosen={files} disabled={sending} errorId={`${id}-files`} />
+        <button type="submit" className="support-button is-go" disabled={sending}>
+          {asNote ? (sending ? 'Adding…' : 'Add note') : sending ? 'Sending…' : 'Send'}
+        </button>
+      </div>
     </form>
   );
 }

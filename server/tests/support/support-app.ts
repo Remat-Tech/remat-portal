@@ -6,16 +6,21 @@ import { signedInAs } from '../../src/core/auth/actor.js';
 import { Guard } from '../../src/core/auth/policy.js';
 import type { Database } from '../../src/core/db/index.js';
 import { answerProblems, NO_SUCH_ROUTE } from '../../src/core/http/problems.js';
+import type { Storage } from '../../src/core/storage/index.js';
 import { EmployeeRepository } from '../../src/core/organisation/employee/employee.db.js';
 import { portalRoutes } from '../../src/core/portal/routes.js';
 import { SupportRoleRepository } from '../../src/apps/support/role.db.js';
 import { RoleService } from '../../src/apps/support/role.service.js';
 import { supportRoutes } from '../../src/apps/support/routes.js';
+import { SupportFiles } from '../../src/apps/support/attachment.files.js';
+import type { Scanner } from '../../src/core/scanning/index.js';
+import { SignatureScanner } from '../../src/core/scanning/signature-scanner.js';
 import { SupportRequestRepository } from '../../src/apps/support/request.db.js';
 import { RequestService } from '../../src/apps/support/request.service.js';
 import { SupportSetupRepository } from '../../src/apps/support/setup.db.js';
 import { SetupService } from '../../src/apps/support/setup.service.js';
 import { supportVisibility } from '../../src/apps/support/visibility.js';
+import { InMemoryStorage } from './in-memory-storage.js';
 import type { RecordingDenialLog } from './recording-denials.js';
 
 /**
@@ -27,6 +32,7 @@ import type { RecordingDenialLog } from './recording-denials.js';
  * System Administrator, as ./clients-app.ts does.
  */
 export interface SupportApp {
+  /** `body` is sent as JSON, or, where it is a FormData or a Blob, as it is. */
   send(method: string, path: string, as: Asker, body?: unknown): Promise<globalThis.Response>;
   close(): Promise<void>;
 }
@@ -40,6 +46,9 @@ export interface Asker {
 export async function startSupportApp(
   db: Kysely<Database>,
   denials: RecordingDenialLog,
+  /** #324. Where files go, and what scans them. */
+  storage: Storage = new InMemoryStorage(),
+  scanner: Scanner = new SignatureScanner(),
 ): Promise<SupportApp> {
   const app = express();
   app.use(express.json());
@@ -67,7 +76,13 @@ export async function startSupportApp(
       grants,
       roles: new RoleService(guard, grants, new EmployeeRepository(db)),
       setup: new SetupService(guard, grants, lists),
-      requests: new RequestService(guard, grants, new SupportRequestRepository(db), lists),
+      requests: new RequestService(
+        guard,
+        grants,
+        new SupportRequestRepository(db),
+        lists,
+        new SupportFiles(storage, scanner),
+      ),
     }),
   );
   app.use('/api', portalRoutes({ apps: [supportVisibility(guard)] }));
@@ -88,12 +103,17 @@ export async function startSupportApp(
       const headers: Record<string, string> = { 'x-test-employee': as.employeeId };
 
       if (as.sysAdmin === true) headers['x-test-sysadmin'] = 'yes';
-      if (body !== undefined) headers['content-type'] = 'application/json';
+      const asItIs = body === undefined || body instanceof FormData || body instanceof Blob;
+      if (!asItIs) {
+        headers['content-type'] = 'application/json';
+      }
 
       return fetch(`${origin}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: asItIs ? body : JSON.stringify(body),
+        /* A test looks at where a download points, rather than going there. */
+        redirect: 'manual',
       });
     },
     close() {
