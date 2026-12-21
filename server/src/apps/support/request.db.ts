@@ -11,6 +11,7 @@ import type { MessageVisibility, ReadingAs, RequestParties } from './policy.js';
 import {
   type ConversationMessage,
   type MyRequest,
+  type NewMessage,
   type NewRequest,
   type Requester,
   type RequestPage,
@@ -185,6 +186,7 @@ export class SupportRequestRepository {
       .select([
         'm.id',
         'm.author_id',
+        'm.visibility',
         'm.body',
         'm.created_at',
         'e.first_name',
@@ -199,11 +201,13 @@ export class SupportRequestRepository {
 
     return rows.map((row) => {
       const mine = row.author_id === readerId;
+      const internal = row.visibility === 'INTERNAL';
 
       return {
         id: row.id,
-        author: `${row.first_name} ${row.last_name}`,
+        author: internal ? row.first_name : `${row.first_name} ${row.last_name}`,
         mine,
+        internal,
         /* Null only where a message is files alone, which none can be before #324. */
         body: row.body ?? '',
         at: row.created_at,
@@ -213,10 +217,15 @@ export class SupportRequestRepository {
   }
 
   /**
-   * Adds a public reply. The request is locked while its status is read, so a reply sent as it is
-   * being closed is either in before it closes or refused, never added after.
+   * Adds a public reply or an internal note. The request is locked while its status is read, so a
+   * message sent as it is being closed is either in before it closes or refused, never added after.
    */
-  async reply(ticketId: string, authorId: string, reading: ReadingAs, body: string): Promise<void> {
+  async addMessage(
+    ticketId: string,
+    authorId: string,
+    reading: ReadingAs,
+    message: NewMessage,
+  ): Promise<void> {
     await this.db.transaction().execute(async (on) => {
       const { status } = await on
         .selectFrom('support_ticket')
@@ -235,8 +244,8 @@ export class SupportRequestRepository {
           ticket_id: ticketId,
           author_id: authorId,
           author_as: reading === 'REQUESTER' ? 'EMPLOYEE' : reading,
-          visibility: 'PUBLIC',
-          body,
+          visibility: message.visibility,
+          body: message.body,
         })
         .execute();
     });

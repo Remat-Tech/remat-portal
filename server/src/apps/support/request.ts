@@ -3,7 +3,7 @@
  * TDD 4.2.
  */
 
-import type { ReadingAs } from './policy.js';
+import type { MessageVisibility, ReadingAs } from './policy.js';
 import type { Priority } from './setup.js';
 
 /**
@@ -111,10 +111,12 @@ export interface RaisedRequest extends RequestAtAGlance {
 /** One message in a request's conversation, as its reader sees it. #322. */
 export interface ConversationMessage {
   id: string;
-  /** Who wrote it, by name. */
+  /** Who wrote it, by name; an internal note's by first name, as the mockup heads one. */
   author: string;
-  /** Whether the reader wrote it, so it goes on the right. */
+  /** Whether the reader wrote it. */
   mine: boolean;
+  /** An internal note, for agents and admins only. Always false for the requester (SUP 39). */
+  internal: boolean;
   body: string;
   at: Date;
   /** From somebody else, since the reader last read the conversation (SUP 42). */
@@ -145,26 +147,55 @@ export const MAX_MESSAGE_LENGTH = 5000;
 /** Nobody writes on a Closed request (the user, 21 December 2026). */
 export class SupportRequestClosed extends Error {
   constructor() {
-    super('This request was closed before your reply was sent, so it was not added.');
+    super('This request was closed before your message was sent, so it was not added.');
     this.name = 'SupportRequestClosed';
   }
 }
 
+/** A message as the reply box sends it. */
+export interface NewMessage {
+  body: string;
+  visibility: MessageVisibility;
+}
+
+/**
+ * Whether what the reply box sent is a public reply or an internal note (SUP 38). Read before the
+ * rest, since the policy asks a different question of each. A public reply unless it says
+ * otherwise; anything it says that is neither is refused, never taken for a public reply.
+ */
+export function readVisibility(body: unknown): MessageVisibility {
+  const { visibility } = fieldsOf(body);
+
+  if (visibility === undefined || visibility === 'PUBLIC') {
+    return 'PUBLIC';
+  }
+  if (visibility === 'INTERNAL') {
+    return 'INTERNAL';
+  }
+
+  throw new InvalidSupportRequest('visibility', 'Choose a public reply or an internal note.');
+}
+
 /** What the reply box sent, trimmed. Text is needed until files can be sent (SUP 40, #324). */
-export function readReply(body: unknown): string {
+export function readMessage(body: unknown): NewMessage {
+  const visibility = readVisibility(body);
   const text = fieldsOf(body).body;
+  const note = visibility === 'INTERNAL';
 
   if (typeof text !== 'string' || text.trim() === '') {
-    throw new InvalidSupportRequest('body', 'Write a reply before you send it.');
+    throw new InvalidSupportRequest(
+      'body',
+      note ? 'Write a note before you add it.' : 'Write a reply before you send it.',
+    );
   }
   if (text.trim().length > MAX_MESSAGE_LENGTH) {
     throw new InvalidSupportRequest(
       'body',
-      `Keep a reply to ${MAX_MESSAGE_LENGTH.toLocaleString('en-GB')} characters.`,
+      `Keep a ${note ? 'note' : 'reply'} to ${MAX_MESSAGE_LENGTH.toLocaleString('en-GB')} characters.`,
     );
   }
 
-  return text.trim();
+  return { body: text.trim(), visibility };
 }
 
 /** The last message the reader has seen, by its id. Ids are digits, as every BIGSERIAL is. */

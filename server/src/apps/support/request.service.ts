@@ -3,7 +3,8 @@
  *
  * Raising, and its form, ask `supportPolicy.raiseRequest` first; My requests (#321) asks
  * `supportPolicy.seeOwnRequests`; opening one by its number (#320, #322) asks
- * `supportPolicy.seeRequest`, and replying on it `supportPolicy.replyTo`.
+ * `supportPolicy.seeRequest`, replying on it `supportPolicy.replyTo`, and writing an internal note
+ * on it (#323) `supportPolicy.addNote`.
  */
 
 import type { Actor } from '../../core/auth/actor.js';
@@ -15,8 +16,9 @@ import {
   type MyRequests,
   type RaisedRequest,
   readNewRequest,
+  readMessage,
   readReadUpTo,
-  readReply,
+  readVisibility,
   type RequestForm,
   type RequestPage,
 } from './request.js';
@@ -144,14 +146,19 @@ export class RequestService {
   }
 
   /**
-   * Adds a reply, and answers with the request as it now stands, so whatever else has changed
-   * since the page was opened is shown with it. A reply overwrites nothing, so a change does not
+   * Adds a public reply, or an internal note where it says so (#323), and answers with the request
+   * as it now stands, so whatever else has changed since the page was opened is shown with it. A
+   * message overwrites nothing, so a change does not
    * stop it; only a Closed request does (the user, 21 December 2026). #322.
    */
-  async reply(actor: Actor, number: string, body: unknown): Promise<RequestPage> {
-    const { request, reading, employeeId } = await this.theirs(actor, number, 'replyTo');
+  async addMessage(actor: Actor, number: string, body: unknown): Promise<RequestPage> {
+    const { request, reading, employeeId } = await this.theirs(
+      actor,
+      number,
+      readVisibility(body) === 'INTERNAL' ? 'addNote' : 'replyTo',
+    );
 
-    await this.requests.reply(request.id, employeeId, reading, readReply(body));
+    await this.requests.addMessage(request.id, employeeId, reading, readMessage(body));
 
     return this.open(actor, number);
   }
@@ -172,7 +179,7 @@ export class RequestService {
   private async theirs(
     actor: Actor,
     number: string,
-    action: 'seeRequest' | 'replyTo',
+    action: 'seeRequest' | 'replyTo' | 'addNote',
   ): Promise<{ request: NumberedRequest; reading: ReadingAs; employeeId: string }> {
     const [found, access] = await Promise.all([
       this.requests.byNumber(number),

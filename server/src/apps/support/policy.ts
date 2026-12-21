@@ -97,6 +97,22 @@ export const supportPolicy = {
   },
 
   /**
+   * Writing an internal note on a request: its agent and any admin, never its requester, whatever
+   * roles they hold (SUP 38, TDD 12.1). Refused without a word to them too: that there are notes
+   * is not theirs to learn. #323.
+   */
+  addNote(
+    actor: Actor,
+    access: SupportAccess,
+    number: string,
+    parties: RequestParties | null,
+  ): Decision {
+    return parties !== null && readingAs(actor, access, parties) === 'REQUESTER'
+      ? about.refuse(actor, 'addNote', number, 'the requester')
+      : forItsParties(actor, access, 'addNote', number, parties);
+  },
+
+  /**
    * Granting and ending the two roles (SUP 63). A portal System Administrator's, the holder
    * decided in SRS open item 1, following clients (TDD 17 item 1); a person, not the system,
    * so that every grant names who made it.
@@ -176,16 +192,11 @@ export function readingAs(
 
 /**
  * Which messages a reader is shown, for the query's WHERE clause: somebody reading as the
- * requester sees public ones only, never an internal note (SUP 39, SUP 68, TDD principle 5).
- * Built here, so no query decides it for itself.
- *
- * Public ones for everybody so far: agents and admins are shown internal notes once the page
- * draws them apart from replies (#323).
+ * requester sees public ones only, never an internal note (SUP 39, SUP 68, TDD principle 5); its
+ * agent and an admin see both (#323). Built here, so no query decides it for itself.
  */
 export function messagesShownTo(reading: ReadingAs): readonly MessageVisibility[] {
-  void reading;
-
-  return ['PUBLIC'];
+  return reading === 'REQUESTER' ? ['PUBLIC'] : ['PUBLIC', 'INTERNAL'];
 }
 
 /** Allowed to whoever has a part in the request, and refused without a word to anybody else. */
