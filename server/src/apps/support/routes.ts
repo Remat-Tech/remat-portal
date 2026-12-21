@@ -18,6 +18,7 @@ import type { RoleService, RolesScreen } from './role.service.js';
 import { InvalidSupportRequest } from './request.js';
 import type { QueueService } from './queue.service.js';
 import type { RequestService } from './request.service.js';
+import type { RoutingService } from './routing.service.js';
 import type { SetupService } from './setup.service.js';
 
 export interface SupportRoutes {
@@ -31,9 +32,18 @@ export interface SupportRoutes {
   requests?: RequestService;
   /** #325. The incoming queue. An admin's. */
   queues?: QueueService;
+  /** #326. Routing a request to an agent. An admin's. */
+  routing?: RoutingService;
 }
 
-export function supportRoutes({ grants, roles, setup, requests, queues }: SupportRoutes): Router {
+export function supportRoutes({
+  grants,
+  roles,
+  setup,
+  requests,
+  queues,
+  routing,
+}: SupportRoutes): Router {
   const routes = Router();
 
   /** Which parts of support this person has, so the screen draws only those. */
@@ -94,6 +104,22 @@ export function supportRoutes({ grants, roles, setup, requests, queues }: Suppor
     routes.get(
       '/support/queue/incoming',
       answer((_request, response) => queues.incoming(actorOf(response))),
+    );
+  }
+
+  if (routing !== undefined) {
+    /** Who a request could be routed to, how busy each is, and the priorities to confirm (SUP 12). */
+    routes.get(
+      '/support/requests/:number/route',
+      answer((request, response) => routing.choices(actorOf(response), paramOf(request, 'number'))),
+    );
+
+    /** Routes it: `{ agentId, priority, note?, version }` (SUP 11, SUP 13). #326. */
+    routes.post(
+      '/support/requests/:number/route',
+      answer((request, response) =>
+        routing.route(actorOf(response), paramOf(request, 'number'), request.body),
+      ),
     );
   }
 

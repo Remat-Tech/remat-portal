@@ -16,6 +16,8 @@ export interface IncomingRequest {
   requestType: string;
   /** Confirmed, else suggested, else null: nobody chose one, so it waits as Low. */
   priority: string | null;
+  /** Its code, to choose it in the routing panel (#326). */
+  priorityCode: string | null;
   /** Whether an admin has confirmed it, as on a request that has been with an agent. */
   priorityConfirmed: boolean;
   /**
@@ -25,6 +27,8 @@ export interface IncomingRequest {
   waitingSince: Date;
   /** Who handed it back and why (SUP 23), or null where nobody has. */
   returned: { by: string; reason: string } | null;
+  /** As it stands, so that routing it can tell whether it has changed since (SUP 22). #326. */
+  version: number;
   /** Those sent with the request itself. */
   files: Attachment[];
   /** Messages from somebody else that this admin has not read. */

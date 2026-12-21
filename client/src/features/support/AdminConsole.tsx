@@ -32,7 +32,14 @@ export function AdminConsole({
 
   return (
     <>
-      <nav className="support-tabs" aria-label="Admin console">
+      {/* Going to another tab puts away what was said about the last request routed. */}
+      <nav
+        className="support-tabs"
+        aria-label="Admin console"
+        onClick={() => {
+          incoming.setRouted(undefined);
+        }}
+      >
         {views.incoming ? (
           <a href="#/support/incoming" aria-current={showing === 'incoming' ? 'page' : undefined}>
             Incoming

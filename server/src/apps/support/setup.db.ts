@@ -82,6 +82,11 @@ export class SupportSetupRepository {
       return null;
     }
 
+    return this.priorities();
+  }
+
+  /** Every priority in use, most urgent first, whoever is choosing one. */
+  async priorities(): Promise<Priority[]> {
     const rows = await this.db
       .selectFrom('support_priority')
       .selectAll()
