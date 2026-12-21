@@ -16,6 +16,7 @@ import type { Grant } from './role.js';
 import type { SupportRoleRepository } from './role.db.js';
 import type { RoleService, RolesScreen } from './role.service.js';
 import { InvalidSupportRequest } from './request.js';
+import type { QueueService } from './queue.service.js';
 import type { RequestService } from './request.service.js';
 import type { SetupService } from './setup.service.js';
 
@@ -28,9 +29,11 @@ export interface SupportRoutes {
   setup?: SetupService;
   /** #319. Raising a request. Everybody's. */
   requests?: RequestService;
+  /** #325. The incoming queue. An admin's. */
+  queues?: QueueService;
 }
 
-export function supportRoutes({ grants, roles, setup, requests }: SupportRoutes): Router {
+export function supportRoutes({ grants, roles, setup, requests, queues }: SupportRoutes): Router {
   const routes = Router();
 
   /** Which parts of support this person has, so the screen draws only those. */
@@ -84,6 +87,14 @@ export function supportRoutes({ grants, roles, setup, requests }: SupportRoutes)
   if (requests !== undefined) {
     requestRoutes(routes, requests);
     fileRoutes(routes, requests);
+  }
+
+  if (queues !== undefined) {
+    /** Every request nobody has routed yet, with its counts (SUP 08 to SUP 10). #325. */
+    routes.get(
+      '/support/queue/incoming',
+      answer((_request, response) => queues.incoming(actorOf(response))),
+    );
   }
 
   return routes;
