@@ -115,12 +115,15 @@ function requestRoutes(routes: Router, requests: RequestService): void {
     answer((request, response) => requests.open(actorOf(response), paramOf(request, 'number'))),
   );
 
-  /** Replies on a request: `{ body }`. Answers with the request as it now stands. #322. */
+  /**
+   * Replies on a request, or adds an internal note to it: `{ body, visibility? }`, PUBLIC unless it
+   * says INTERNAL. Answers with the request as it now stands. #322, #323.
+   */
   routes.post(
     '/support/requests/:number/messages',
     answer(
       (request, response) =>
-        requests.reply(actorOf(response), paramOf(request, 'number'), request.body),
+        requests.addMessage(actorOf(response), paramOf(request, 'number'), request.body),
       201,
     ),
   );

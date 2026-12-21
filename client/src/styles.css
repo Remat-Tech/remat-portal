@@ -11370,6 +11370,9 @@ button.linkish.file-name {
   /* A new reply. */
   --sp-new: #1f8a3e;
   --sp-new-ink: var(--brand-white);
+  /* An internal note: beige, edged and headed in rust. #323. */
+  --sp-note: #f2e4c9;
+  --sp-rust: #a63d14;
 
   min-height: 100vh;
   background: var(--sp-page);
@@ -11391,6 +11394,8 @@ button.linkish.file-name {
     --sp-gold: #e2c25a;
     --sp-new: #4cc46e;
     --sp-new-ink: #0c1a10;
+    --sp-note: #33291a;
+    --sp-rust: #f0a27e;
   }
 }
 
@@ -12216,6 +12221,23 @@ a.support-button {
   color: var(--sp-go-ink);
 }
 
+/* Wider than a reply and rounded all round, as the mockup draws it: spoken to nobody. */
+.support-bubble.is-note {
+  width: 94%;
+  border: 1.5px dashed var(--sp-rust);
+  border-radius: 1.1rem;
+  background: var(--sp-note);
+}
+
+.support-bubble.is-note .support-bubble-who,
+.support-bubble.is-note .support-bubble-new {
+  color: var(--sp-rust);
+}
+
+.support-bubble.is-note .support-bubble-when {
+  color: inherit;
+}
+
 .support-bubble p {
   margin: 0;
 }
@@ -12255,6 +12277,15 @@ a.support-button {
   border: 1px solid var(--sp-card-line);
   border-radius: 1.25rem;
   background: var(--sp-card);
+}
+
+.support-reply.is-note {
+  border: 1px dashed var(--sp-rust);
+  background: var(--sp-note);
+}
+
+.support-reply.is-note .support-count {
+  color: inherit;
 }
 
 .support-reply .notice {

@@ -5107,10 +5107,12 @@ export interface SupportRaisedRequest extends SupportRequestAtAGlance {
 /** One message in a request's conversation, as whoever is reading sees it. #322. */
 export interface SupportMessage {
   id: string;
-  /** Who wrote it, by name. */
+  /** Who wrote it, by name; an internal note's by first name. */
   author: string;
   /** Whether the reader wrote it. */
   mine: boolean;
+  /** An internal note, which the requester is never sent. #323. */
+  internal: boolean;
   body: string;
   at: string;
   /** From somebody else, since the reader last read the conversation. */
@@ -5144,15 +5146,19 @@ export async function supportRequestPage(number: string): Promise<SupportRequest
 /** The longest a message may be, as the server holds it to (the user, 21 December 2026). */
 export const SUPPORT_MESSAGE_LENGTH = 5000;
 
-/** Sends a reply. Answers with the request as it now stands, the reply included. */
-export async function replyToSupportRequest(
+/**
+ * Sends a public reply, or adds an internal note, an agent's or an admin's alone (#323). Answers
+ * with the request as it now stands, the message included.
+ */
+export async function writeOnSupportRequest(
   number: string,
   body: string,
+  visibility: 'PUBLIC' | 'INTERNAL',
 ): Promise<SupportRequestPage> {
   return request<SupportRequestPage>(
     'POST',
     `/api/support/requests/${encodeURIComponent(number)}/messages`,
-    { body },
+    { body, visibility },
   );
 }
 
@@ -5163,7 +5169,7 @@ export async function markSupportRequestRead(number: string, messageId: string):
   });
 }
 
-/** Whether a reply was refused because the request had been closed. */
+/** Whether a message was refused because the request had been closed. */
 export function isSupportRequestClosed(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'SupportRequestClosed';
 }

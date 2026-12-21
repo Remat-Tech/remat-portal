@@ -3,10 +3,10 @@ import {
   isNotSignedIn,
   isSupportRequestClosed,
   markSupportRequestRead,
-  replyToSupportRequest,
   SUPPORT_MESSAGE_LENGTH,
   type SupportRequestPage,
   supportRequestPage,
+  writeOnSupportRequest,
 } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { dayInWords } from './MyRequests';
@@ -25,6 +25,10 @@ export function RequestPage({ number, onSignedOut }: { number: string; onSignedO
   const [loading, setLoading] = useState(true);
   /* Kept here rather than in the reply box, so it outlasts the box when the request closes. */
   const [draft, setDraft] = useState('');
+  /* Whether what they are writing is an internal note (#323). A public reply when the page opens;
+     after a note it stays a note, so that a second one typed straight after never goes to the
+     requester by accident (the user, 21 December 2026). */
+  const [asNote, setAsNote] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -107,12 +111,15 @@ export function RequestPage({ number, onSignedOut }: { number: string; onSignedO
       <Conversation request={request} />
 
       {request.status === 'CLOSED' ? (
-        <Closed isRequester={isRequester} unsent={draft} />
+        <Closed isRequester={isRequester} unsent={draft} asNote={asNote} />
       ) : (
         <ReplyBox
           number={request.number}
           draft={draft}
           onDraft={setDraft}
+          mayNote={!isRequester}
+          asNote={asNote}
+          onAsNote={setAsNote}
           onSent={(now) => {
             setDraft('');
             setRequest(now);
@@ -133,6 +140,7 @@ function Conversation({ request }: { request: SupportRequestPage }) {
       <Bubble
         author={request.requester}
         mine={request.reading === 'REQUESTER'}
+        internal={false}
         body={request.description}
         at={request.createdAt}
         isNew={false}
@@ -144,24 +152,31 @@ function Conversation({ request }: { request: SupportRequestPage }) {
   );
 }
 
-/** One message: the reader's own on the right, everybody else's on the left. */
+/**
+ * One message: the reader's own on the right, everybody else's on the left. An internal note is on
+ * the left whoever wrote it, headed "Internal note · Kofi", as the mockup draws it (#323).
+ */
 function Bubble({
   author,
   mine,
+  internal,
   body,
   at,
   isNew,
 }: {
   author: string;
   mine: boolean;
+  internal: boolean;
   body: string;
   at: string;
   isNew: boolean;
 }) {
+  const kind = internal ? ' is-note' : mine ? ' is-mine' : '';
+
   return (
-    <li className={`support-bubble${mine ? ' is-mine' : ''}${isNew ? ' is-new' : ''}`}>
+    <li className={`support-bubble${kind}${isNew ? ' is-new' : ''}`}>
       <p className="support-bubble-who">
-        {mine ? 'You' : author}
+        {internal ? `Internal note · ${author}` : mine ? 'You' : author}
         {isNew ? <span className="support-bubble-new"> · new</span> : null}
       </p>
       <p className="support-bubble-text">{body}</p>
@@ -172,11 +187,20 @@ function Bubble({
   );
 }
 
-/** Writing back. Text only until files can be sent (#324; the user, 21 December 2026). */
+/**
+ * Writing back. Text only until files can be sent (#324; the user, 21 December 2026).
+ *
+ * An agent or an admin chooses between a public reply and an internal note. While it is a note the
+ * box is drawn as the notes are, and its button says so, so the two are hard to mix up (#323; the
+ * user, 21 December 2026).
+ */
 function ReplyBox({
   number,
   draft,
   onDraft,
+  mayNote,
+  asNote,
+  onAsNote,
   onSent,
   onClosed,
   onSignedOut,
@@ -184,7 +208,11 @@ function ReplyBox({
   number: string;
   draft: string;
   onDraft: (text: string) => void;
-  /** The request as it now stands, the reply included. */
+  /** Whether they are offered the choice: an agent or an admin, never the requester. */
+  mayNote: boolean;
+  asNote: boolean;
+  onAsNote: (asNote: boolean) => void;
+  /** The request as it now stands, the message included. */
   onSent: (now: SupportRequestPage) => void;
   /** It was closed meanwhile: the page is read again, and shows it so. */
   onClosed: () => void;
@@ -199,14 +227,14 @@ function ReplyBox({
     setProblem(undefined);
     /* The server's own words (request.ts), said before anything is sent. */
     if (draft.trim() === '') {
-      setError('Write a reply before you send it.');
+      setError(asNote ? 'Write a note before you add it.' : 'Write a reply before you send it.');
       return;
     }
 
     setError(undefined);
     setSending(true);
 
-    replyToSupportRequest(number, draft)
+    writeOnSupportRequest(number, draft, asNote ? 'INTERNAL' : 'PUBLIC')
       .then(onSent)
       .catch((refusal: unknown) => {
         if (isNotSignedIn(refusal)) {
@@ -231,7 +259,7 @@ function ReplyBox({
 
   return (
     <form
-      className="support-reply"
+      className={`support-reply${asNote ? ' is-note' : ''}`}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -240,9 +268,30 @@ function ReplyBox({
         }
       }}
     >
+      {mayNote ? (
+        <div className="support-filters" role="group" aria-label="Who will see this">
+          {[false, true].map((note) => (
+            <button
+              key={String(note)}
+              type="button"
+              className="support-filter"
+              aria-pressed={asNote === note}
+              disabled={sending}
+              onClick={() => {
+                onAsNote(note);
+                setError(undefined);
+              }}
+            >
+              {note ? 'Internal note' : 'Public reply'}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className={`support-form-field${error === undefined ? '' : ' has-error'}`}>
-        <label className="support-field-label" htmlFor={id}>
-          Reply
+        {/* The choice above already says it, where there is one. */}
+        <label className={mayNote ? 'visually-hidden' : 'support-field-label'} htmlFor={id}>
+          {asNote ? 'Internal note' : 'Reply'}
         </label>
         <textarea
           id={id}
@@ -273,7 +322,7 @@ function ReplyBox({
       {problem === undefined ? null : <Notice problem={problem} />}
 
       <button type="submit" className="support-button is-go" disabled={sending}>
-        {sending ? 'Sending…' : 'Send'}
+        {asNote ? (sending ? 'Adding…' : 'Add note') : sending ? 'Sending…' : 'Send'}
       </button>
     </form>
   );
@@ -281,9 +330,17 @@ function ReplyBox({
 
 /**
  * In the reply box's place once a request is Closed, for everybody (the user, 21 December 2026).
- * A reply being written as it closed is kept here, to copy into a new request.
+ * A message being written as it closed is kept here, to copy.
  */
-function Closed({ isRequester, unsent }: { isRequester: boolean; unsent: string }) {
+function Closed({
+  isRequester,
+  unsent,
+  asNote,
+}: {
+  isRequester: boolean;
+  unsent: string;
+  asNote: boolean;
+}) {
   const id = useId();
 
   return (
@@ -301,7 +358,7 @@ function Closed({ isRequester, unsent }: { isRequester: boolean; unsent: string 
       {unsent.trim() === '' ? null : (
         <div className="support-form-field">
           <label className="support-field-label" htmlFor={id}>
-            Your reply was not sent
+            {asNote ? 'Your note was not added' : 'Your reply was not sent'}
           </label>
           <textarea id={id} className="support-input" rows={3} value={unsent} readOnly />
         </div>

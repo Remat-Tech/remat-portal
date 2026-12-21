@@ -79,8 +79,10 @@ describe('my requests', () => {
     expect(supportPolicy.seeOwnRequests(actor).allowed).toBe(name !== 'the system');
   });
 
-  it('shows somebody reading as the requester public messages only (SUP 68)', () => {
+  it('shows internal notes to its agent and an admin, never to the requester (SUP 68)', () => {
     expect(messagesShownTo('REQUESTER')).toEqual(['PUBLIC']);
+    expect(messagesShownTo('AGENT')).toEqual(['PUBLIC', 'INTERNAL']);
+    expect(messagesShownTo('ADMIN')).toEqual(['PUBLIC', 'INTERNAL']);
   });
 });
 
@@ -107,6 +109,21 @@ describe('one request, opened by its number and replied on (#320, #322)', () => 
       expect(may(NOBODYS_YET)).toBe(person && admin);
       expect(may(null)).toBe(false);
     }
+  });
+
+  it.each(CASES)('takes a note from $label as its agent or an admin only (#323)', (one) => {
+    const { name, actor, holds } = one;
+    const person = name !== 'the system';
+    const admin = holds.includes('ADMIN');
+    const may = (parties: typeof SOMEBODY_ELSES | null) =>
+      supportPolicy.addNote(actor, { holds }, NUMBER, parties);
+
+    /* Never on their own request, admin or not, and nothing said about why. */
+    expect(may(THEIRS).allowed).toBe(false);
+    expect(may(THEIRS).told).toBeNull();
+    expect(may(ASSIGNED_TO_THEM).allowed).toBe(person && (admin || holds.includes('AGENT')));
+    expect(may(SOMEBODY_ELSES).allowed).toBe(person && admin);
+    expect(may(null).allowed).toBe(false);
   });
 
   it('is read by its requester as the requester, whatever they hold (SUP 39)', () => {

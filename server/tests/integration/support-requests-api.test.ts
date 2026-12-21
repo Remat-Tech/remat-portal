@@ -642,6 +642,7 @@ interface Page {
     id: string;
     author: string;
     mine: boolean;
+    internal: boolean;
     body: string;
     at: string;
     isNew: boolean;
@@ -925,5 +926,133 @@ describe('how far a conversation has been read (#322, SUP 42)', () => {
     expect((await markRead(number, '1')).status).toBe(204);
     expect((await admin.query('SELECT 1 FROM support_read')).rowCount).toBe(0);
     expect((await markRead(number, 'last')).status).toBe(400);
+  });
+});
+
+/* --------------------------------------------------------------- internal notes */
+
+async function note(number: string, body: unknown, as = people.teamLead) {
+  return app.send(
+    'POST',
+    `/api/support/requests/${number}/messages`,
+    { employeeId: as },
+    { body, visibility: 'INTERNAL' },
+  );
+}
+
+describe('an internal note (#323)', () => {
+  const SECRET = 'Same pattern as last week, MTU on home routers.';
+
+  it('is shown to its agent and an admin among the replies, in time order', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    await reply(number, 'It drops every five minutes.');
+
+    const response = await note(number, SECRET);
+    await reply(number, 'Try client 5.2.', people.teamLead);
+
+    expect(response.status).toBe(201);
+    const [, written] = ((await response.json()) as Page).messages;
+    expect(written).toMatchObject({ author: 'Kofi', mine: true, internal: true, body: SECRET });
+
+    const seen = (await page(number, await anAdmin())).messages;
+    expect(seen.map(({ author, internal, isNew }) => [author, internal, isNew])).toEqual([
+      ['Adwoa Frimpong', false, true],
+      ['Kofi', true, true],
+      ['Kofi Boateng', false, true],
+    ]);
+  });
+
+  it('can be an admin’s, on a request that is nobody’s yet', async () => {
+    const number = await raised();
+
+    expect((await note(number, SECRET, await anAdmin())).status).toBe(201);
+    expect((await admin.query('SELECT author_as, visibility FROM support_message')).rows).toEqual([
+      { author_as: 'ADMIN', visibility: 'INTERNAL' },
+    ]);
+  });
+
+  it('never reaches the requester, on any answer they are given (SUP 39)', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    await reply(number, 'Which router?', people.teamLead);
+    const before = (await mine()).requests[0];
+    await note(number, SECRET);
+    await note(number, SECRET, await anAdmin());
+
+    const answers = [
+      await glance(number),
+      await reply(number, 'A TP-Link.'),
+      await app.send('GET', '/api/support/requests/mine', { employeeId: people.officer }),
+    ];
+
+    for (const one of answers) {
+      expect(one.ok).toBe(true);
+      expect(await one.text()).not.toContain(SECRET);
+    }
+    expect((await page(number)).messages.map((one) => one.body)).toEqual([
+      'Which router?',
+      'A TP-Link.',
+    ]);
+    /* Nor does its being there show, in the count or anywhere else on the row. */
+    expect((await mine()).requests[0].unread).toBe(before.unread);
+  });
+
+  it('still never reaches them once they are an admin', async () => {
+    const number = await raised();
+    await moveOn(number, 'IN_PROGRESS');
+    await note(number, SECRET);
+    await admin.query(
+      `INSERT INTO support_role (employee_id, role, granted_by) VALUES ($1, 'ADMIN', $2)`,
+      [people.officer, people.ceo],
+    );
+
+    expect(await (await glance(number)).text()).not.toContain(SECRET);
+    expect((await note(number, 'About myself.', people.officer)).status).toBe(404);
+  });
+
+  it('is not the requester’s to write, and answers them as no request would', async () => {
+    const number = await raised();
+
+    const theirs = await note(number, SECRET, people.officer);
+    const nobodys = await note(`SUP-${String(YEAR)}-000999`, SECRET, people.officer);
+
+    expect(theirs.status).toBe(404);
+    expect(await theirs.json()).toEqual(await nobodys.json());
+    expect(await messagesKept()).toBe(0);
+  });
+
+  it('is refused once the request is Closed, as a reply is', async () => {
+    const number = await raised();
+    await closeIt(number);
+
+    expect((await note(number, SECRET, await anAdmin())).status).toBe(409);
+    expect(await messagesKept()).toBe(0);
+  });
+
+  it.each([
+    ['with nothing in it', '  ', 'Write a note before you add it.'],
+    ['over 5,000 characters', 'x'.repeat(5001), 'Keep a note to 5,000 characters.'],
+  ])('is refused %s', async (_name, body, said) => {
+    const number = await raised();
+
+    const response = await note(number, body, await anAdmin());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ message: said, field: 'body' });
+  });
+
+  it('is never taken for a public reply when what was sent is unclear', async () => {
+    const number = await raised();
+
+    const response = await app.send(
+      'POST',
+      `/api/support/requests/${number}/messages`,
+      { employeeId: await anAdmin() },
+      { body: SECRET, visibility: 'internal' },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await messagesKept()).toBe(0);
   });
 });
