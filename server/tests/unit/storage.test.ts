@@ -73,6 +73,57 @@ describe('the key tells you nothing about where the file is', () => {
   });
 });
 
+/* #324: support keeps a request's files together, under its number. */
+describe('a file kept in a folder', () => {
+  const FOLDER = 'support/SUP-2026-000123';
+
+  it('is issued a name in it that nobody could guess, and comes back whole', async () => {
+    const content = randomBytes(512);
+
+    const first = await storage.put(content, FOLDER);
+    const second = await storage.put(content, FOLDER);
+
+    expect(first.key).toMatch(
+      /^support\/SUP-2026-000123\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+    );
+    expect(second.key).not.toBe(first.key);
+    expect(await storage.get(first.key)).toEqual(content);
+
+    await storage.delete(first.key);
+    await expect(storage.get(first.key)).rejects.toThrow(ObjectNotFound);
+    expect(await storage.get(second.key)).toEqual(content);
+  });
+
+  it.each(['..', '../support', 'support/../x', '/support', 'support/', '', 'C:\\x', 'a//b', 'a.b'])(
+    'is refused for a folder called %j',
+    async (folder) => {
+      await expect(storage.put(Buffer.from('x'), folder)).rejects.toThrow(InvalidKey);
+    },
+  );
+
+  it.each([
+    'support/SUP-2026-000123',
+    'support/SUP-2026-000123/screen.png',
+    '../support/0b7e1c1e-6d0f-4a51-9d6e-0d6c1f6f2a11',
+    'support/../../0b7e1c1e-6d0f-4a51-9d6e-0d6c1f6f2a11',
+    '/support/0b7e1c1e-6d0f-4a51-9d6e-0d6c1f6f2a11',
+    'support\\0b7e1c1e-6d0f-4a51-9d6e-0d6c1f6f2a11',
+    '0b7e1c1e-6d0f-4a51-9d6e-0d6c1f6f2a11',
+  ])('is not looked for by a key it did not issue: %s', async (key) => {
+    await expect(storage.get(key)).rejects.toThrow(InvalidKey);
+    await expect(storage.delete(key)).rejects.toThrow(InvalidKey);
+  });
+
+  it('is at that very path in the bucket', async () => {
+    const { storage: supabase, calls } = supabaseStorage(() => json({ Key: 'stored' }));
+
+    const { key } = await supabase.put(Buffer.from('x'), FOLDER);
+
+    expect(key.startsWith(`${FOLDER}/`)).toBe(true);
+    expect(calls[0].url).toContain(`/object/attachments/${key}`);
+  });
+});
+
 describe('deleting', () => {
   it('removes the object', async () => {
     const stored = await storage.put(Buffer.from('delete me'));

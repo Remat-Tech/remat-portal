@@ -3,6 +3,7 @@
  * TDD 4.2.
  */
 
+import type { Attachment } from './attachment.js';
 import type { MessageVisibility, ReadingAs } from './policy.js';
 import type { Priority } from './setup.js';
 
@@ -117,7 +118,9 @@ export interface ConversationMessage {
   mine: boolean;
   /** An internal note, for agents and admins only. Always false for the requester (SUP 39). */
   internal: boolean;
+  /** Empty where it is files alone (SUP 40). */
   body: string;
+  files: Attachment[];
   at: Date;
   /** From somebody else, since the reader last read the conversation (SUP 42). */
   isNew: boolean;
@@ -130,6 +133,8 @@ export interface ConversationMessage {
 export interface RequestPage extends RequestAtAGlance {
   title: string;
   description: string;
+  /** Those sent with the request itself (#324). */
+  files: Attachment[];
   /** As {@link MyRequest.priority}. */
   priority: string | null;
   createdAt: Date;
@@ -154,7 +159,8 @@ export class SupportRequestClosed extends Error {
 
 /** A message as the reply box sends it. */
 export interface NewMessage {
-  body: string;
+  /** Null where it is files alone. */
+  body: string | null;
   visibility: MessageVisibility;
 }
 
@@ -176,16 +182,21 @@ export function readVisibility(body: unknown): MessageVisibility {
   throw new InvalidSupportRequest('visibility', 'Choose a public reply or an internal note.');
 }
 
-/** What the reply box sent, trimmed. Text is needed until files can be sent (SUP 40, #324). */
-export function readMessage(body: unknown): NewMessage {
+/** What the reply box sent, trimmed. It needs text, or at least one file, or both (SUP 40). */
+export function readMessage(body: unknown, withFiles: boolean): NewMessage {
   const visibility = readVisibility(body);
   const text = fieldsOf(body).body;
   const note = visibility === 'INTERNAL';
 
   if (typeof text !== 'string' || text.trim() === '') {
+    if (withFiles) {
+      return { body: null, visibility };
+    }
     throw new InvalidSupportRequest(
       'body',
-      note ? 'Write a note before you add it.' : 'Write a reply before you send it.',
+      note
+        ? 'Write a note or attach a file before you add it.'
+        : 'Write a reply or attach a file before you send it.',
     );
   }
   if (text.trim().length > MAX_MESSAGE_LENGTH) {

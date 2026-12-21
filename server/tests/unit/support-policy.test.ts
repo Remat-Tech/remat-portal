@@ -146,6 +146,37 @@ describe('one request, opened by its number and replied on (#320, #322)', () => 
   });
 });
 
+describe('a file on a request (#324, SUP 69)', () => {
+  const on = (visibility: 'PUBLIC' | 'INTERNAL', requesterId: string, agentId: string | null) => ({
+    requesterId,
+    agentId,
+    visibility,
+  });
+
+  it.each(CASES)('is for $label where what it is on is', (one) => {
+    const { name, actor, holds } = one;
+    const person = name !== 'the system';
+    const admin = holds.includes('ADMIN');
+    const agent = holds.includes('AGENT');
+    const may = (file: ReturnType<typeof on> | null) => {
+      const decision = supportPolicy.openFile(actor, { holds }, '3', file);
+      /* Whoever is refused is told nothing about why, or that it is there. */
+      expect(decision.told).toBeNull();
+      return decision.allowed;
+    };
+
+    expect(may(on('PUBLIC', '7', '9'))).toBe(person);
+    expect(may(on('PUBLIC', '8', '7'))).toBe(person && (admin || agent));
+    expect(may(on('PUBLIC', '8', '9'))).toBe(person && admin);
+
+    /* One on an internal note is no more its requester's than the note is (SUP 39, TDD 15). */
+    expect(may(on('INTERNAL', '7', '9'))).toBe(false);
+    expect(may(on('INTERNAL', '8', '7'))).toBe(person && (admin || agent));
+    expect(may(on('INTERNAL', '8', null))).toBe(person && admin);
+    expect(may(null)).toBe(false);
+  });
+});
+
 describe('the incoming queue', () => {
   it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
     expect(supportPolicy.workIncoming(actor, { holds }).allowed).toBe(holds.includes('ADMIN'));

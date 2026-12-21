@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
-  InvalidKey,
-  KEY_PATTERN,
+  issueKey,
   ObjectNotFound,
+  pathOf,
   type Storage,
   type StoredObject,
 } from '../../src/core/storage/storage.js';
@@ -21,6 +21,11 @@ export class InMemoryStorage implements Storage {
     return this.#objects.size;
   }
 
+  /** Every key written and not deleted. */
+  keys(): string[] {
+    return [...this.#objects.keys()];
+  }
+
   has(key: string): boolean {
     return this.#objects.has(key);
   }
@@ -30,8 +35,8 @@ export class InMemoryStorage implements Storage {
     this.#objects.clear();
   }
 
-  put(content: Buffer): Promise<StoredObject> {
-    const key = randomBytes(32).toString('hex');
+  put(content: Buffer, folder?: string): Promise<StoredObject> {
+    const key = issueKey(folder);
 
     this.#objects.set(key, Buffer.from(content));
 
@@ -64,9 +69,8 @@ export class InMemoryStorage implements Storage {
   }
 
   #checked(key: string): string {
-    if (!KEY_PATTERN.test(key)) {
-      throw new InvalidKey();
-    }
+    /* Refuses a key no storage issued. */
+    pathOf(key);
 
     return key;
   }

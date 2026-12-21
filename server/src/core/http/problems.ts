@@ -481,6 +481,12 @@ const REFUSED_BY_A_RULE: Readonly<Record<string, number>> = {
   SupportLastTypeOnTheForm: 409,
   /** #322. A reply that came after the request was closed. */
   SupportRequestClosed: 409,
+  /** #324, SUP 41. Files on a request, answered as clients' documents are. */
+  SupportFileNotAccepted: 400,
+  SupportFileTooLarge: 413,
+  SupportFileInfected: 409,
+  /** #324. The scanner cannot be reached: waiting is the fix, and nothing was kept. */
+  SupportFileNotScanned: 503,
   /** #293. Another line or product has the name; choosing another is the fix, but it is the
       state of the setup that refuses it, as a role already held is. */
   ClientsNameTaken: 409,

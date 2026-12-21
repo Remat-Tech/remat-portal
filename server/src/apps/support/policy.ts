@@ -113,6 +113,31 @@ export const supportPolicy = {
   },
 
   /**
+   * Having a file: whoever is shown what it is on (SUP 69). One on an internal note is no more its
+   * requester's than the note is (SUP 39, TDD 15). `file` is null where there is none, and either
+   * way nothing is said, so a link passed on tells whoever it was passed to nothing. #324.
+   */
+  openFile(
+    actor: Actor,
+    access: SupportAccess,
+    id: string,
+    file: (RequestParties & { visibility: MessageVisibility }) | null,
+  ): Decision {
+    if (file === null) {
+      return about.refuse(actor, 'openFile', id, 'no such file');
+    }
+
+    const reading = readingAs(actor, access, file);
+    if (reading === null) {
+      return about.refuse(actor, 'openFile', id, 'not their request');
+    }
+
+    return messagesShownTo(reading).includes(file.visibility)
+      ? about.allow(actor, 'openFile', id)
+      : about.refuse(actor, 'openFile', id, 'on an internal note');
+  },
+
+  /**
    * Granting and ending the two roles (SUP 63). A portal System Administrator's, the holder
    * decided in SRS open item 1, following clients (TDD 17 item 1); a person, not the system,
    * so that every grant names who made it.

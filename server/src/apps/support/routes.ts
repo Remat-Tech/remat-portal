@@ -8,12 +8,14 @@
  * there until it goes live, and the portal home shows no support card there either.
  */
 
-import { type NextFunction, type Request, type Response, Router } from 'express';
+import express, { type NextFunction, type Request, type Response, Router } from 'express';
 import { actorOf } from '../../core/http/identify.js';
 import { accessOf, viewsOf } from './access.js';
+import { MAX_FILE_BYTES, MAX_FILES, type SentFile, SupportFileTooLarge } from './attachment.js';
 import type { Grant } from './role.js';
 import type { SupportRoleRepository } from './role.db.js';
 import type { RoleService, RolesScreen } from './role.service.js';
+import { InvalidSupportRequest } from './request.js';
 import type { RequestService } from './request.service.js';
 import type { SetupService } from './setup.service.js';
 
@@ -81,6 +83,7 @@ export function supportRoutes({ grants, roles, setup, requests }: SupportRoutes)
 
   if (requests !== undefined) {
     requestRoutes(routes, requests);
+    fileRoutes(routes, requests);
   }
 
   return routes;
@@ -94,10 +97,18 @@ function requestRoutes(routes: Router, requests: RequestService): void {
     answer((_request, response) => requests.form(actorOf(response))),
   );
 
-  /** Raises a request: `{ requestTypeId, title, description, priority? }` (SUP 06). */
+  /**
+   * Raises a request: `{ requestTypeId, title, description, priority? }` (SUP 06), as JSON or, with
+   * its files, as a multipart form (#324).
+   */
   routes.post(
     '/support/requests',
-    answer((request, response) => requests.raise(actorOf(response), request.body), 201),
+    multipart,
+    answer(async (request, response) => {
+      const { fields, files } = await formIn(request);
+
+      return requests.raise(actorOf(response), fields, files);
+    }, 201),
   );
 
   /** My requests: the asker's own, newest first, with who they are (SUP 64). #321. */
@@ -117,15 +128,17 @@ function requestRoutes(routes: Router, requests: RequestService): void {
 
   /**
    * Replies on a request, or adds an internal note to it: `{ body, visibility? }`, PUBLIC unless it
-   * says INTERNAL. Answers with the request as it now stands. #322, #323.
+   * says INTERNAL, as JSON or, with its files, as a multipart form. Answers with the request as it
+   * now stands. #322, #323, #324.
    */
   routes.post(
     '/support/requests/:number/messages',
-    answer(
-      (request, response) =>
-        requests.addMessage(actorOf(response), paramOf(request, 'number'), request.body),
-      201,
-    ),
+    multipart,
+    answer(async (request, response) => {
+      const { fields, files } = await formIn(request);
+
+      return requests.addMessage(actorOf(response), paramOf(request, 'number'), fields, files);
+    }, 201),
   );
 
   /** Marks the conversation read up to a message: `{ messageId }` (SUP 42). #322. */
@@ -137,6 +150,127 @@ function requestRoutes(routes: Router, requests: RequestService): void {
       204,
     ),
   );
+}
+
+/**
+ * Files on requests, under `/support/attachments` (TDD 10, 11). #324. Each asks whether this person
+ * may have the file before anything is sent, and the browser keeps no copy on the way.
+ */
+function fileRoutes(routes: Router, requests: RequestService): void {
+  /**
+   * The file, saved under its own name: a 302 to a signed address straight to it, good for five
+   * minutes, or its bytes where storage mints none, sent so that nothing in them can run here.
+   */
+  routes.get(
+    '/support/attachments/:id',
+    (request: Request, response: Response, next: NextFunction) => {
+      void requests
+        .download(actorOf(response), paramOf(request, 'id'))
+        .then((found) => {
+          response.set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer');
+
+          if ('url' in found) {
+            response.status(302).location(found.url).end();
+            return;
+          }
+
+          response
+            .status(200)
+            .set('Content-Type', 'application/octet-stream')
+            .set('X-Content-Type-Options', 'nosniff')
+            .set('Content-Disposition', dispositionFor(found.file.name, 'attachment'))
+            .send(found.content);
+        })
+        .catch(next);
+    },
+  );
+
+  /**
+   * A PDF or a picture, shown in the browser (the user, 21 December 2026); anything else is sent to
+   * its download. The bytes come from here, since storage's own link only ever saves a file, and
+   * only as one of the kinds that a browser never runs as a page, by what they were found to be.
+   */
+  routes.get(
+    '/support/attachments/:id/open',
+    (request: Request, response: Response, next: NextFunction) => {
+      const id = paramOf(request, 'id');
+
+      void requests
+        .view(actorOf(response), id)
+        .then((found) => {
+          response.set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer');
+
+          if (found === null) {
+            response.status(302).location(`/api/support/attachments/${id}`).end();
+            return;
+          }
+
+          response
+            .status(200)
+            .set('Content-Type', found.file.contentType)
+            .set('X-Content-Type-Options', 'nosniff')
+            .set('Content-Disposition', dispositionFor(found.file.name, 'inline'))
+            .send(found.content);
+        })
+        .catch(next);
+    },
+  );
+}
+
+/**
+ * Reads the body of a multipart form, up to what {@link MAX_FILES} files and the words beside them
+ * come to. Anything else, such as JSON, passes by. One over it is refused by the parser before any
+ * route sees it, and is answered here with support's own limit rather than leave's.
+ */
+function multipart(request: Request, response: Response, next: NextFunction): void {
+  const limit = MAX_FILES * MAX_FILE_BYTES + 1024 * 1024;
+
+  express.raw({ type: 'multipart/form-data', limit })(request, response, (error) => {
+    next(
+      (error as { type?: unknown } | undefined)?.type === 'entity.too.large'
+        ? new SupportFileTooLarge()
+        : error,
+    );
+  });
+}
+
+/** What a form sent: its fields by name, and its files. JSON is all fields. */
+async function formIn(request: Request): Promise<{ fields: unknown; files: SentFile[] }> {
+  const body: unknown = request.body;
+
+  if (!Buffer.isBuffer(body)) {
+    return { fields: body, files: [] };
+  }
+
+  /* Node reads multipart itself, as the body of a web Response. */
+  const form = await new globalThis.Response(new Uint8Array(body), {
+    headers: { 'content-type': request.get('content-type') ?? '' },
+  })
+    .formData()
+    .catch(() => {
+      throw new InvalidSupportRequest('files', 'That did not arrive in one piece. Send it again.');
+    });
+
+  const fields: Record<string, string> = {};
+  const files: SentFile[] = [];
+
+  for (const [name, value] of form.entries()) {
+    if (typeof value === 'string') {
+      /* A form sends every line break as CRLF; kept, and counted, as the one that was typed. */
+      fields[name] = value.replace(/\r\n/g, '\n');
+    } else {
+      files.push({ name: value.name, content: Buffer.from(await value.arrayBuffer()) });
+    }
+  }
+
+  return { fields, files };
+}
+
+/** `Content-Disposition` with the name in both forms: an ASCII one, and what it is called. */
+function dispositionFor(name: string, how: 'attachment' | 'inline'): string {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+
+  return `${how}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 /**

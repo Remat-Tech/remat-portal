@@ -844,8 +844,8 @@ describe('a reply (#322)', () => {
   });
 
   it.each([
-    ['nothing in it', '  \n ', 'Write a reply before you send it.'],
-    ['no text at all', undefined, 'Write a reply before you send it.'],
+    ['nothing in it', '  \n ', 'Write a reply or attach a file before you send it.'],
+    ['no text at all', undefined, 'Write a reply or attach a file before you send it.'],
     ['more than 5,000 characters', 'x'.repeat(5001), 'Keep a reply to 5,000 characters.'],
   ])('is refused with %s', async (_name, body, said) => {
     const number = await raised();
@@ -1031,7 +1031,7 @@ describe('an internal note (#323)', () => {
   });
 
   it.each([
-    ['with nothing in it', '  ', 'Write a note before you add it.'],
+    ['with nothing in it', '  ', 'Write a note or attach a file before you add it.'],
     ['over 5,000 characters', 'x'.repeat(5001), 'Keep a note to 5,000 characters.'],
   ])('is refused %s', async (_name, body, said) => {
     const number = await raised();

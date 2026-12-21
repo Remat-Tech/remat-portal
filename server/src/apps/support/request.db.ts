@@ -7,6 +7,7 @@
 
 import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../core/db/index.js';
+import type { Attachment, KeptFile, StoredFile } from './attachment.js';
 import type { MessageVisibility, ReadingAs, RequestParties } from './policy.js';
 import {
   type ConversationMessage,
@@ -20,7 +21,8 @@ import {
 } from './request.js';
 
 /** A request found by its number, with whose it is and who has it, for the policy to ask. */
-export interface NumberedRequest extends RequestParties, Omit<RequestPage, 'reading' | 'messages'> {
+export interface NumberedRequest
+  extends RequestParties, Omit<RequestPage, 'reading' | 'messages' | 'files'> {
   id: string;
 }
 
@@ -170,13 +172,14 @@ export class SupportRequestRepository {
 
   /**
    * A request's conversation in time order, as this reader sees it: only the messages `shown`
-   * lets them see, by the query and not after it (SUP 68). #322, TDD 7.
+   * lets them see, by the query and not after it (SUP 68). #322, TDD 7. Their files are read by
+   * {@link files}.
    */
   async messages(
     ticketId: string,
     readerId: string,
     shown: readonly MessageVisibility[],
-  ): Promise<ConversationMessage[]> {
+  ): Promise<Omit<ConversationMessage, 'files'>[]> {
     const rows = await this.db
       .selectFrom('support_message as m')
       .innerJoin('employee as e', 'e.id', 'm.author_id')
@@ -208,7 +211,7 @@ export class SupportRequestRepository {
         author: internal ? row.first_name : `${row.first_name} ${row.last_name}`,
         mine,
         internal,
-        /* Null only where a message is files alone, which none can be before #324. */
+        /* Null where it is files alone (SUP 40). */
         body: row.body ?? '',
         at: row.created_at,
         isNew: row.unread && !mine,
@@ -219,12 +222,14 @@ export class SupportRequestRepository {
   /**
    * Adds a public reply or an internal note. The request is locked while its status is read, so a
    * message sent as it is being closed is either in before it closes or refused, never added after.
+   * Its files' rows go in with it, their bytes being kept already.
    */
   async addMessage(
     ticketId: string,
     authorId: string,
     reading: ReadingAs,
     message: NewMessage,
+    files: readonly StoredFile[],
   ): Promise<void> {
     await this.db.transaction().execute(async (on) => {
       const { status } = await on
@@ -238,7 +243,7 @@ export class SupportRequestRepository {
         throw new SupportRequestClosed();
       }
 
-      await on
+      const { id } = await on
         .insertInto('support_message')
         .values({
           ticket_id: ticketId,
@@ -247,8 +252,78 @@ export class SupportRequestRepository {
           visibility: message.visibility,
           body: message.body,
         })
-        .execute();
+        .returning('id')
+        .executeTakeFirstOrThrow();
+
+      await attach(on, { message_id: id }, authorId, files);
     });
+  }
+
+  /**
+   * The files on a request, in the order they were sent, each with the message it is on, or null
+   * where it came with the request. Only those on messages `shown` lets this reader see, by the
+   * query: a file on an internal note is part of the note (SUP 68, TDD 15). #324.
+   */
+  async files(
+    ticketId: string,
+    shown: readonly MessageVisibility[],
+  ): Promise<(Attachment & { messageId: string | null })[]> {
+    const rows = await this.db
+      .selectFrom('support_attachment as a')
+      .leftJoin('support_message as m', 'm.id', 'a.message_id')
+      .select(['a.id', 'a.message_id', 'a.original_filename', 'a.content_type', 'a.size_bytes'])
+      .where((eb) =>
+        eb.or([
+          eb('a.ticket_id', '=', ticketId),
+          eb.and([eb('m.ticket_id', '=', ticketId), eb('m.visibility', 'in', shown)]),
+        ]),
+      )
+      .orderBy('a.id')
+      .execute();
+
+    return rows.map((row) => ({
+      id: row.id,
+      messageId: row.message_id,
+      name: row.original_filename,
+      contentType: row.content_type,
+      sizeBytes: Number(row.size_bytes),
+    }));
+  }
+
+  /** One file, with whose request it is on and who has it, for the policy to ask. #324. */
+  async file(id: string): Promise<KeptFile | undefined> {
+    const row = await this.db
+      .selectFrom('support_attachment as a')
+      .leftJoin('support_message as m', 'm.id', 'a.message_id')
+      .innerJoin('support_ticket as t', (join) =>
+        join.on((eb) => eb('t.id', '=', eb.fn.coalesce('a.ticket_id', 'm.ticket_id'))),
+      )
+      .select([
+        'a.id',
+        'a.original_filename',
+        'a.content_type',
+        'a.size_bytes',
+        'a.storage_key',
+        'm.visibility',
+        't.requester_id',
+        't.assigned_agent_id',
+      ])
+      .where('a.id', '=', id)
+      .executeTakeFirst();
+
+    return row === undefined
+      ? undefined
+      : {
+          id: row.id,
+          name: row.original_filename,
+          contentType: row.content_type,
+          sizeBytes: Number(row.size_bytes),
+          storageKey: row.storage_key,
+          /* The column's check holds it to the two (TDD 4.4). */
+          visibility: (row.visibility ?? 'PUBLIC') as MessageVisibility,
+          requesterId: row.requester_id,
+          agentId: row.assigned_agent_id,
+        };
   }
 
   /**
@@ -291,8 +366,16 @@ export class SupportRequestRepository {
    * keeps the one they are in as it is raised, whatever happens to it after (SUP 03). The number
    * is the database's (support_ticket_numbered); with no priority suggested, the column's default
    * of Low stands until the admin confirms one (#316).
+   *
+   * Its files are kept by `keep` once it has its number, which their folder is named after, and
+   * before it is committed: with one that cannot be kept there is no request either, and the
+   * requester sends it again rather than finding it without its screenshot. #324.
    */
-  async raise(requesterId: string, request: NewRequest): Promise<string> {
+  async raise(
+    requesterId: string,
+    request: NewRequest,
+    keep: (number: string) => Promise<StoredFile[]>,
+  ): Promise<string> {
     return this.db.transaction().execute(async (on) => {
       const ticket = await on
         .insertInto('support_ticket')
@@ -324,7 +407,36 @@ export class SupportRequestRepository {
         })
         .execute();
 
+      await attach(on, { ticket_id: ticket.id }, requesterId, await keep(ticket.number));
+
       return ticket.number;
     });
   }
+}
+
+/** The rows of files whose bytes are kept, on a request or on one message, never both. #324. */
+async function attach(
+  on: Kysely<Database>,
+  to: { ticket_id: string } | { message_id: string },
+  uploadedBy: string,
+  files: readonly StoredFile[],
+): Promise<void> {
+  if (files.length === 0) {
+    return;
+  }
+
+  await on
+    .insertInto('support_attachment')
+    .values(
+      files.map((file) => ({
+        ...to,
+        original_filename: file.name,
+        storage_key: file.storageKey,
+        content_type: file.contentType,
+        size_bytes: file.sizeBytes,
+        checksum_sha256: file.checksumSha256,
+        uploaded_by: uploadedBy,
+      })),
+    )
+    .execute();
 }
