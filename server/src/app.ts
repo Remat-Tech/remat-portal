@@ -827,7 +827,12 @@ export function buildApp(parts: Application): Express {
         requests:
           parts.supportRequests === undefined || parts.supportSetup === undefined
             ? undefined
-            : new SupportRequestService(parts.guard, parts.supportRequests, parts.supportSetup),
+            : new SupportRequestService(
+                parts.guard,
+                supportRoles,
+                parts.supportRequests,
+                parts.supportSetup,
+              ),
       }),
     );
   }

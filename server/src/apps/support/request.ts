@@ -3,6 +3,7 @@
  * TDD 4.2.
  */
 
+import type { ReadingAs } from './policy.js';
 import type { Priority } from './setup.js';
 
 /**
@@ -107,6 +108,80 @@ export interface RaisedRequest extends RequestAtAGlance {
   status: 'NEW';
 }
 
+/** One message in a request's conversation, as its reader sees it. #322. */
+export interface ConversationMessage {
+  id: string;
+  /** Who wrote it, by name. */
+  author: string;
+  /** Whether the reader wrote it, so it goes on the right. */
+  mine: boolean;
+  body: string;
+  at: Date;
+  /** From somebody else, since the reader last read the conversation (SUP 42). */
+  isNew: boolean;
+}
+
+/**
+ * One request with its conversation, as its page shows it. #322, TDD 7. The description is not
+ * among the messages: it is what the requester first said, and opens the conversation.
+ */
+export interface RequestPage extends RequestAtAGlance {
+  title: string;
+  description: string;
+  /** As {@link MyRequest.priority}. */
+  priority: string | null;
+  createdAt: Date;
+  /** Who raised it, by name. */
+  requester: string;
+  /** What the reader is to it, which decides the words the page uses. */
+  reading: ReadingAs;
+  /** In time order (SUP 37). */
+  messages: ConversationMessage[];
+}
+
+/** The longest a message may be (the user, 21 December 2026). */
+export const MAX_MESSAGE_LENGTH = 5000;
+
+/** Nobody writes on a Closed request (the user, 21 December 2026). */
+export class SupportRequestClosed extends Error {
+  constructor() {
+    super('This request was closed before your reply was sent, so it was not added.');
+    this.name = 'SupportRequestClosed';
+  }
+}
+
+/** What the reply box sent, trimmed. Text is needed until files can be sent (SUP 40, #324). */
+export function readReply(body: unknown): string {
+  const text = fieldsOf(body).body;
+
+  if (typeof text !== 'string' || text.trim() === '') {
+    throw new InvalidSupportRequest('body', 'Write a reply before you send it.');
+  }
+  if (text.trim().length > MAX_MESSAGE_LENGTH) {
+    throw new InvalidSupportRequest(
+      'body',
+      `Keep a reply to ${MAX_MESSAGE_LENGTH.toLocaleString('en-GB')} characters.`,
+    );
+  }
+
+  return text.trim();
+}
+
+/** The last message the reader has seen, by its id. Ids are digits, as every BIGSERIAL is. */
+export function readReadUpTo(body: unknown): string {
+  const { messageId } = fieldsOf(body);
+
+  if (typeof messageId !== 'string' || !/^\d{1,18}$/.test(messageId)) {
+    throw new InvalidSupportRequest('messageId', 'Say which message was read last.');
+  }
+
+  return messageId;
+}
+
+function fieldsOf(body: unknown): Record<string, unknown> {
+  return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+}
+
 /** A form that makes no sense, naming the box to fix. */
 export class InvalidSupportRequest extends Error {
   readonly field: string;
@@ -124,8 +199,7 @@ export class InvalidSupportRequest extends Error {
  * department, is ignored.
  */
 export function readNewRequest(body: unknown): NewRequest {
-  const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
-  const { requestTypeId, title, description, priority } = fields;
+  const { requestTypeId, title, description, priority } = fieldsOf(body);
 
   if (typeof requestTypeId !== 'string' || !/^\d{1,18}$/.test(requestTypeId)) {
     throw new InvalidSupportRequest('requestTypeId', 'Choose what the request is about.');

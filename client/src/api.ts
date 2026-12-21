@@ -5104,15 +5104,68 @@ export interface SupportRaisedRequest extends SupportRequestAtAGlance {
   status: 'NEW';
 }
 
+/** One message in a request's conversation, as whoever is reading sees it. #322. */
+export interface SupportMessage {
+  id: string;
+  /** Who wrote it, by name. */
+  author: string;
+  /** Whether the reader wrote it. */
+  mine: boolean;
+  body: string;
+  at: string;
+  /** From somebody else, since the reader last read the conversation. */
+  isNew: boolean;
+}
+
+/** One request with its conversation. The description opens the conversation. #322. */
+export interface SupportRequestPage extends SupportRequestAtAGlance {
+  title: string;
+  description: string;
+  /** Confirmed, else suggested, else null: nobody chose one yet. */
+  priority: string | null;
+  createdAt: string;
+  /** Who raised it, by name. */
+  requester: string;
+  /** What the reader is to it. */
+  reading: 'REQUESTER' | 'AGENT' | 'ADMIN';
+  /** In time order. */
+  messages: SupportMessage[];
+}
+
 /**
- * One request by its number, so a refresh of its confirmation shows it again rather than raising
- * it twice (#320). Not found for anybody but its requester, as for no request at all (SUP 65).
+ * One request by its number: for its requester, its agent and an admin (#322). Its confirmation
+ * reads it back from here too, so a refresh shows it again rather than raising it twice (#320).
+ * Not found for anybody else, as for no request at all (SUP 65).
  */
-export async function supportRequestAtAGlance(number: string): Promise<SupportRequestAtAGlance> {
-  return request<SupportRequestAtAGlance>(
-    'GET',
-    `/api/support/requests/${encodeURIComponent(number)}`,
+export async function supportRequestPage(number: string): Promise<SupportRequestPage> {
+  return request<SupportRequestPage>('GET', `/api/support/requests/${encodeURIComponent(number)}`);
+}
+
+/** The longest a message may be, as the server holds it to (the user, 21 December 2026). */
+export const SUPPORT_MESSAGE_LENGTH = 5000;
+
+/** Sends a reply. Answers with the request as it now stands, the reply included. */
+export async function replyToSupportRequest(
+  number: string,
+  body: string,
+): Promise<SupportRequestPage> {
+  return request<SupportRequestPage>(
+    'POST',
+    `/api/support/requests/${encodeURIComponent(number)}/messages`,
+    { body },
   );
+}
+
+/** Remembers that the reader has seen the conversation as far as this message (SUP 42). */
+export async function markSupportRequestRead(number: string, messageId: string): Promise<void> {
+  return request<void>('POST', `/api/support/requests/${encodeURIComponent(number)}/read`, {
+    messageId,
+  });
+}
+
+/** Whether a reply was refused because the request had been closed. */
+export function isSupportRequestClosed(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'SupportRequestClosed';
 }
 
 export async function raiseSupportRequest(

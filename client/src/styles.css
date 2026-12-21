@@ -12118,6 +12118,172 @@ a.support-button {
   border-radius: 0.9rem;
 }
 
+/* One request, #322, as the Agent Console mockup draws it: the number and title with the status
+   beside them, its details in tiles, then the conversation and the reply box in cards. */
+.support-request-page {
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+.support-request-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.support-request-page-head > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.support-request-page-head .support-number {
+  margin: 0;
+  color: var(--sp-ink-soft);
+}
+
+.support-request-page-head .support-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.support-request-page-skeleton {
+  max-width: 62rem;
+  height: 28rem;
+  margin: 0 auto;
+  border-radius: 1.75rem;
+}
+
+.support-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.9rem;
+  margin: 0 0 1.1rem;
+}
+
+.support-tiles > div {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.9rem;
+  background: var(--sp-card);
+}
+
+.support-tiles dt {
+  color: var(--sp-ink-soft);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.support-tiles dd {
+  margin: 0.1rem 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.support-conversation {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 1.25rem;
+  background: var(--sp-card);
+  list-style: none;
+}
+
+/* The corner a message is spoken from is the square one. */
+.support-bubble {
+  justify-self: start;
+  width: 82%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 1.1rem 1.1rem 1.1rem 0.2rem;
+  background: var(--sp-card);
+}
+
+.support-bubble.is-new {
+  border: 1.5px solid var(--sp-new);
+}
+
+.support-bubble.is-mine {
+  justify-self: end;
+  border-color: transparent;
+  border-radius: 1.1rem 1.1rem 0.2rem;
+  background: var(--sp-go) border-box;
+  color: var(--sp-go-ink);
+}
+
+.support-bubble p {
+  margin: 0;
+}
+
+.support-bubble-who {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.support-bubble-new {
+  color: var(--sp-new);
+}
+
+/* As it was typed, line breaks and all; a long link breaks rather than widening a phone. */
+.support-bubble-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.support-bubble-when {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--sp-ink-soft);
+  font-family: var(--face-figure);
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.support-bubble.is-mine .support-bubble-when {
+  color: inherit;
+}
+
+.support-reply {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 1.25rem;
+  background: var(--sp-card);
+}
+
+.support-reply .notice {
+  margin: 0;
+}
+
+.support-reply .support-button {
+  justify-self: end;
+}
+
+.support-closed {
+  margin: 0;
+}
+
+.support-closed a {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+@media (max-width: 40rem) {
+  .support-conversation {
+    padding: 0.75rem;
+  }
+
+  .support-bubble {
+    width: 92%;
+  }
+}
+
 /* Who is asking, from the portal: a line of text in a card, nothing to type in. */
 .support-requester {
   display: flex;

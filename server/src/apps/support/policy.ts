@@ -26,6 +26,16 @@ export interface SupportAccess {
   holds: readonly SupportRole[];
 }
 
+/** Whose a request is and who has it: what decides who may open it. */
+export interface RequestParties {
+  requesterId: string;
+  /** The agent it is assigned to, or null while it is nobody's. */
+  agentId: string | null;
+}
+
+/** What somebody is to a request they may open. #322. */
+export type ReadingAs = 'REQUESTER' | 'AGENT' | 'ADMIN';
+
 export const supportPolicy = {
   /**
    * The Support tile on the portal home: everybody's (SUP 62, TDD 12.2). The roles change what
@@ -56,22 +66,34 @@ export const supportPolicy = {
   },
 
   /**
-   * Reading one request by its number. So far its requester's alone, for the confirmation once it
-   * is raised (#320); the agent it is assigned to and an admin join when their screens are built
-   * (SUP 64, TDD 12.1).
+   * Opening one request by its number, with its conversation: its requester, the agent it is
+   * assigned to, and any admin (SUP 64, TDD 12.1). #320, #322.
    *
-   * `requesterId` is null where no request has that number. Refused without a word either way, so
+   * `parties` is null where no request has that number. Refused without a word either way, so
    * that a number that is somebody else's answers exactly as one that is nobody's: not found, never
    * not allowed, and nobody learns that a colleague asked for help (SUP 65).
    */
-  seeRequest(actor: Actor, number: string, requesterId: string | null): Decision {
-    if (requesterId === null) {
-      return about.refuse(actor, 'seeRequest', number, 'no such request');
-    }
+  seeRequest(
+    actor: Actor,
+    access: SupportAccess,
+    number: string,
+    parties: RequestParties | null,
+  ): Decision {
+    return forItsParties(actor, access, 'seeRequest', number, parties);
+  },
 
-    return actor.employeeId === requesterId
-      ? about.allow(actor, 'seeRequest', number)
-      : about.refuse(actor, 'seeRequest', number, 'not their request');
+  /**
+   * Writing on a request's conversation: whoever may open it (TDD 12.1), and refused as quietly.
+   * That a Closed one takes no more is where the request stands, not who is asking, so it is the
+   * service's to say. #322.
+   */
+  replyTo(
+    actor: Actor,
+    access: SupportAccess,
+    number: string,
+    parties: RequestParties | null,
+  ): Decision {
+    return forItsParties(actor, access, 'replyTo', number, parties);
   },
 
   /**
@@ -129,14 +151,58 @@ export const supportPolicy = {
 export type MessageVisibility = 'PUBLIC' | 'INTERNAL';
 
 /**
+ * What somebody is to a request, or null where it is not theirs to open. Its requester is always
+ * that first, whatever roles they hold: an admin who asks for help reads their own request as
+ * anybody else would, so no internal note about it ever reaches them (SUP 39). An agent has it
+ * only while they hold the role. #322.
+ */
+export function readingAs(
+  actor: Actor,
+  access: SupportAccess,
+  { requesterId, agentId }: RequestParties,
+): ReadingAs | null {
+  if (actor.employeeId === null) {
+    return null;
+  }
+  if (actor.employeeId === requesterId) {
+    return 'REQUESTER';
+  }
+  if (actor.employeeId === agentId && access.holds.includes('AGENT')) {
+    return 'AGENT';
+  }
+
+  return access.holds.includes('ADMIN') ? 'ADMIN' : null;
+}
+
+/**
  * Which messages a reader is shown, for the query's WHERE clause: somebody reading as the
  * requester sees public ones only, never an internal note (SUP 39, SUP 68, TDD principle 5).
  * Built here, so no query decides it for itself.
+ *
+ * Public ones for everybody so far: agents and admins are shown internal notes once the page
+ * draws them apart from replies (#323).
  */
-export function messagesShownTo(reading: 'REQUESTER'): readonly MessageVisibility[] {
+export function messagesShownTo(reading: ReadingAs): readonly MessageVisibility[] {
   void reading;
 
   return ['PUBLIC'];
+}
+
+/** Allowed to whoever has a part in the request, and refused without a word to anybody else. */
+function forItsParties(
+  actor: Actor,
+  access: SupportAccess,
+  action: string,
+  number: string,
+  parties: RequestParties | null,
+): Decision {
+  if (parties === null) {
+    return about.refuse(actor, action, number, 'no such request');
+  }
+
+  return readingAs(actor, access, parties) === null
+    ? about.refuse(actor, action, number, 'not their request')
+    : about.allow(actor, action, number);
 }
 
 /** A portal System Administrator with an employee record: a person, not the system. */
