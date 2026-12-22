@@ -8,6 +8,7 @@ import {
 } from '../../api';
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { AdminConsole } from './AdminConsole';
+import { AgentConsole } from './AgentConsole';
 import { MyRequests } from './MyRequests';
 import { NewRequest } from './NewRequest';
 import { RequestPage } from './RequestPage';
@@ -16,7 +17,7 @@ import { type Console, SupportBar } from './SupportBar';
 
 /** What Support is showing. */
 export type SupportView =
-  'mine' | 'new' | 'submitted' | 'requests' | 'incoming' | 'settings' | 'roles';
+  'mine' | 'new' | 'submitted' | 'requests' | 'incoming' | 'settings' | 'roles' | 'queue';
 
 /**
  * Support, the portal's requests to IT. #317, drawn from the user's mockups.
@@ -28,10 +29,11 @@ export type SupportView =
  * than one: My requests at `#/support/mine`, everybody's, with its New request form at
  * `#/support/new` (#319), the confirmation after it at `#/support/submitted/<number>` (#320) and
  * each request's own page at `#/support/requests/<number>` (#322), with its chat at `/chat` under
- * that; and the Admin Console, whose Incoming
+ * that; the Agent Console, an agent's queue at `#/support/queue` with the request open beside it
+ * at its number under that (#327); and the Admin Console, whose Incoming
  * tab is at `#/support/incoming` (an admin's, #325, with each request's own screen at its number under that, and its chat at `/chat`), whose Settings tab is at `#/support/settings` (an
- * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin and My requests for everybody
- * else (the user, 10 December 2026). Which are drawn is the server's answer, from
+ * admin's, #318) and whose Roles tab is at `#/support/roles` (a portal System Administrator's). `#/support` opens Incoming for an admin, My queue for an agent who is not one,
+ * and My requests for everybody else (the user, 10 December 2026). Which are drawn is the server's answer, from
  * `/api/support/me`, read on every load: an admin granted a minute ago has Incoming on their next.
  */
 export function SupportPage({
@@ -83,15 +85,26 @@ export function SupportPage({
     asked === 'requests' ||
     (asked === 'incoming' && views?.incoming === true) ||
     (asked === 'settings' && views?.setUp === true) ||
-    (asked === 'roles' && views?.manageRoles === true)
+    (asked === 'roles' && views?.manageRoles === true) ||
+    (asked === 'queue' && views?.myQueue === true)
       ? asked
       : views?.incoming === true
         ? 'incoming'
-        : 'mine';
+        : views?.myQueue === true
+          ? 'queue'
+          : 'mine';
 
   const consoles: Console[] = [
     { id: 'requests', name: 'My requests', label: 'Support', href: '#/support/mine' },
   ];
+  if (views?.myQueue === true) {
+    consoles.unshift({
+      id: 'agent',
+      name: 'Agent console',
+      label: 'Agent console',
+      href: '#/support/queue',
+    });
+  }
   if (views?.incoming === true || views?.manageRoles === true) {
     consoles.unshift({
       id: 'admin',
@@ -113,7 +126,9 @@ export function SupportPage({
           showing === 'submitted' ||
           showing === 'requests'
             ? 'requests'
-            : 'admin'
+            : showing === 'queue'
+              ? 'agent'
+              : 'admin'
         }
       />
 
@@ -145,6 +160,8 @@ export function SupportPage({
             chat={part === 'chat'}
             onSignedOut={onSignedOut}
           />
+        ) : showing === 'queue' ? (
+          <AgentConsole number={detail} chat={part === 'chat'} onSignedOut={onSignedOut} />
         ) : (
           <AdminConsole
             views={views}

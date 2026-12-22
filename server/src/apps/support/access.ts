@@ -22,6 +22,8 @@ export interface SupportViews {
   incoming: boolean;
   /** The Settings tab: request types, priorities and their settings. An admin's. #318. */
   setUp: boolean;
+  /** The requests assigned to them. An agent's. #327. */
+  myQueue: boolean;
 }
 
 export function viewsOf(actor: Actor, access: SupportAccess): SupportViews {
@@ -29,6 +31,7 @@ export function viewsOf(actor: Actor, access: SupportAccess): SupportViews {
     manageRoles: supportPolicy.manageRoles(actor).allowed,
     incoming: supportPolicy.workIncoming(actor, access).allowed,
     setUp: supportPolicy.setUp(actor, access).allowed,
+    myQueue: supportPolicy.workOwnQueue(actor, access).allowed,
   };
 }
 

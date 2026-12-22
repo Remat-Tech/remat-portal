@@ -20,7 +20,7 @@ export function AdminConsole({
   onSignedOut,
 }: {
   views: SupportViews;
-  showing: Exclude<SupportView, 'mine' | 'new'>;
+  showing: Exclude<SupportView, 'mine' | 'new' | 'queue'>;
   /** What the address asks for in it, such as the number of an incoming request. */
   detail: string | undefined;
   /** What it asks for of that one: `chat`, for its chat. */

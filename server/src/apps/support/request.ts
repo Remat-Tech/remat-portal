@@ -140,6 +140,8 @@ export interface RequestPage extends RequestAtAGlance {
   createdAt: Date;
   /** Who raised it, by name. */
   requester: string;
+  /** The one they were in as they raised it (SUP 03). #327. */
+  department: string | null;
   /** What the reader is to it, which decides the words the page uses. */
   reading: ReadingAs;
   /** In time order (SUP 37). */

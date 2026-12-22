@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 /** One of the consoles somebody has in Support. */
 export interface Console {
-  id: 'requests' | 'admin';
+  id: 'requests' | 'admin' | 'agent';
   /** As the menu lists it. */
   name: string;
   /** As the pill says it while it is open. */

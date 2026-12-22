@@ -11,6 +11,11 @@ const NAMES: Record<SupportStatus, string> = {
   CLOSED: 'Closed',
 };
 
+/** Where a request stands, as agents and admins read it. */
+export function staffName(status: SupportStatus): string {
+  return NAMES[status];
+}
+
 /**
  * Where a request stands, as its requester reads it: the same names, except that Waiting on
  * Employee is "Waiting on you", since they are the employee (#321; the user, 18 December 2026).

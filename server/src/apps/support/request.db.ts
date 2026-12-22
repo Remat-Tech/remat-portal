@@ -143,6 +143,7 @@ export class SupportRequestRepository {
         't.description',
         't.priority_confirmed',
         't.created_at',
+        't.requester_department',
         'rt.name as request_type',
         'confirmed.label as confirmed_label',
         'suggested.label as suggested_label',
@@ -167,6 +168,7 @@ export class SupportRequestRepository {
           priority: row.priority_confirmed ? row.confirmed_label : row.suggested_label,
           createdAt: row.created_at,
           requester: `${row.first_name} ${row.last_name}`,
+          department: row.requester_department,
         };
   }
 
