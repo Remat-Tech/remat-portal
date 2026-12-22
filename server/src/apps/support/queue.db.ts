@@ -4,7 +4,8 @@ import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../core/db/index.js';
 import type { Attachment } from './attachment.js';
 import { messagesShownTo } from './policy.js';
-import type { IncomingRequest } from './queue.js';
+import type { IncomingRequest, QueuedRequest } from './queue.js';
+import type { Status } from './request.js';
 
 export class SupportQueueRepository {
   constructor(private readonly db: Kysely<Database>) {}
@@ -113,6 +114,56 @@ export class SupportQueueRepository {
         version: row.version,
         files: row.files,
         unread: Number(row.unread ?? 0),
+      };
+    });
+  }
+
+  /**
+   * Every request assigned to this agent that is not Closed, most urgent first and then oldest,
+   * in one query (TDD 7, My queue). Only theirs: the WHERE is the assignment itself (SUP 64).
+   */
+  async mine(agentId: string): Promise<QueuedRequest[]> {
+    const rows = await this.db
+      .selectFrom('support_ticket as t')
+      .innerJoin('support_priority as p', 'p.code', 't.priority')
+      .leftJoin('support_read as r', (join) =>
+        join.onRef('r.ticket_id', '=', 't.id').on('r.reader_id', '=', agentId),
+      )
+      .select((eb) => [
+        't.number',
+        't.title',
+        't.status',
+        'p.label as priority',
+        eb
+          .selectFrom('support_message as m')
+          .select((inner) => inner.fn.countAll<string>().as('n'))
+          .whereRef('m.ticket_id', '=', 't.id')
+          .where('m.author_id', '<>', agentId)
+          /* The agent reads both, so both count (#323). */
+          .where('m.visibility', 'in', messagesShownTo('AGENT'))
+          /* Past where they last read; nothing read is a position of 0. */
+          .where(sql<boolean>`m.id > coalesce(r.last_message_id, 0)`)
+          .as('unread'),
+      ])
+      .where('t.assigned_agent_id', '=', agentId)
+      .where('t.status', '<>', 'CLOSED')
+      .orderBy('p.rank')
+      .orderBy('t.created_at')
+      .orderBy('t.id')
+      .execute();
+
+    return rows.map((row) => {
+      /* The column's check holds it to the seven (TDD 4.2). */
+      const status = row.status as Status;
+      const unread = Number(row.unread ?? 0);
+
+      return {
+        number: row.number,
+        title: row.title,
+        priority: row.priority,
+        status,
+        unread,
+        needsAction: status === 'ASSIGNED' || status === 'IN_PROGRESS' || unread > 0,
       };
     });
   }

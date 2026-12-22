@@ -167,6 +167,16 @@ export const supportPolicy = {
   },
 
   /**
+   * My queue: the requests assigned to this agent, and nobody else's (SUP 64, TDD 12.1). An agent's,
+   * as a person. #327. Refused without a word, as the incoming queue is.
+   */
+  workOwnQueue(actor: Actor, access: SupportAccess): Decision {
+    return actor.employeeId !== null && access.holds.includes('AGENT')
+      ? about.allow(actor, 'workOwnQueue')
+      : about.refuse(actor, 'workOwnQueue', null, 'not a support agent');
+  },
+
+  /**
    * Routing a request to an agent, and the list of them to choose from (SUP 11, SUP 12): an admin's,
    * their own request included, since somebody has to route it. #326.
    *

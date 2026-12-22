@@ -166,6 +166,7 @@ export class RequestService {
       priority: request.priority,
       createdAt: request.createdAt,
       requester: request.requester,
+      department: request.department,
       reading,
       messages: messages.map((one) => ({ ...one, files: filesOn(one.id) })),
     };

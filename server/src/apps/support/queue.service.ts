@@ -5,7 +5,7 @@ import type { Guard } from '../../core/auth/policy.js';
 import { accessOf } from './access.js';
 import { supportPolicy } from './policy.js';
 import type { SupportQueueRepository } from './queue.db.js';
-import type { IncomingQueue } from './queue.js';
+import type { IncomingQueue, QueuedRequest } from './queue.js';
 import type { SupportRoleRepository } from './role.db.js';
 
 export class QueueService {
@@ -14,6 +14,14 @@ export class QueueService {
     private readonly grants: Pick<SupportRoleRepository, 'rolesOf'>,
     private readonly queues: SupportQueueRepository,
   ) {}
+
+  /** My queue: the requests assigned to this agent, and nobody else's. #327. */
+  async mine(actor: Actor): Promise<QueuedRequest[]> {
+    this.guard.enforce(supportPolicy.workOwnQueue(actor, await accessOf(actor, this.grants)));
+
+    /* The policy has let through only a person. */
+    return this.queues.mine(actor.employeeId as string);
+  }
 
   /** The incoming queue: an admin's (SUP 08 to SUP 10). Counted from what it lists, so they agree. */
   async incoming(actor: Actor): Promise<IncomingQueue> {

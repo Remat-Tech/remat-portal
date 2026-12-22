@@ -713,6 +713,7 @@ describe('a request’s page (#322)', () => {
       status: 'IN_PROGRESS',
       requestType: 'Network / VPN',
       requester: 'Adwoa Frimpong',
+      department: 'Operations',
       reading: 'REQUESTER',
     });
     expect(seen.title).not.toBe('');

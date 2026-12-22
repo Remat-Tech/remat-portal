@@ -183,6 +183,14 @@ describe('the incoming queue', () => {
   });
 });
 
+describe('my queue (#327)', () => {
+  it.each(CASES)('is for $label only as an agent', ({ actor, holds }) => {
+    expect(supportPolicy.workOwnQueue(actor, { holds }).allowed).toBe(
+      actor.employeeId !== null && holds.includes('AGENT'),
+    );
+  });
+});
+
 describe('routing a request (#326)', () => {
   it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
     const may = (requesterId: string, agentId: string | null) =>

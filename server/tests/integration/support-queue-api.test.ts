@@ -395,3 +395,159 @@ describe('who sees the incoming queue', () => {
     expect((await ask(people.ceo)).status).toBe(404);
   });
 });
+
+/* ------------------------------------------------------------------- my queue, #327 */
+
+interface Mine {
+  requests: {
+    number: string;
+    title: string;
+    priority: string;
+    status: string;
+    unread: number;
+    needsAction: boolean;
+  }[];
+}
+
+const askMine = (as = people.teamLead) =>
+  app.send('GET', '/api/support/queue/mine', { employeeId: as });
+
+async function mine(as = people.teamLead): Promise<Mine['requests']> {
+  const response = await askMine(as);
+  expect(response.status).toBe(200);
+
+  return ((await response.json()) as Mine).requests;
+}
+
+/** Moves a request as #328 will, straight in the table. */
+async function moveTo(number: string, status: string) {
+  await admin.query(
+    `UPDATE support_ticket SET status = $1, on_hold_reason = $2 WHERE number = $3`,
+    [status, status === 'ON_HOLD' ? 'Waiting on the vendor' : null, number],
+  );
+}
+
+/** Routes a request as an admin does, at the priority given. */
+async function routeTo(
+  number: string,
+  priority: string,
+  agentId = people.teamLead,
+  note: string | undefined = undefined,
+) {
+  /* As it stands: having it raised minutes ago has moved it on. */
+  const { version } = (
+    await admin.query('SELECT version FROM support_ticket WHERE number = $1', [number])
+  ).rows[0] as { version: number };
+  const response = await app.send(
+    'POST',
+    `/api/support/requests/${number}/route`,
+    { employeeId: people.ceo },
+    { agentId, priority, version, note },
+  );
+  expect(response.status).toBe(200);
+}
+
+describe('my queue', () => {
+  it('is every request routed to the agent and not Closed, most urgent then oldest', async () => {
+    const low = await raise('Low and oldest', null, 90);
+    const high = await raise('High and newer', null, 10);
+    const highOld = await raise('High and older', null, 30);
+    const closed = await raise('Closed', null, 5);
+    const elsewhere = await raise('Somebody else’s', null, 5);
+    await raise('Still New', null, 5);
+    await routeTo(low, 'LOW');
+    await routeTo(high, 'HIGH');
+    await routeTo(highOld, 'HIGH');
+    await routeTo(closed, 'CRITICAL');
+    await moveTo(closed, 'IN_PROGRESS');
+    await admin.query(
+      `UPDATE support_ticket SET status = 'RESOLVED', resolution = 'Done', resolved_by = $1,
+              resolved_as = 'AGENT', resolved_at = now() WHERE number = $2`,
+      [people.teamLead, closed],
+    );
+    await admin.query(
+      `UPDATE support_ticket SET status = 'CLOSED', resolution = 'Done', resolved_by = $2,
+              resolved_as = 'AGENT', resolved_at = now(), closed_at = now(),
+              closed_by_kind = 'EMPLOYEE' WHERE number = $1`,
+      [closed, people.teamLead],
+    );
+    await admin.query(
+      `INSERT INTO support_role (employee_id, role, granted_by) VALUES ($1, 'AGENT', $2)`,
+      [people.engineer, people.ceo],
+    );
+    await routeTo(elsewhere, 'CRITICAL', people.engineer);
+
+    expect(await mine()).toEqual([
+      {
+        number: highOld,
+        title: 'High and older',
+        priority: 'High',
+        status: 'ASSIGNED',
+        unread: 0,
+        needsAction: true,
+      },
+      expect.objectContaining({ number: high }),
+      expect.objectContaining({ number: low, priority: 'Low' }),
+    ]);
+    expect((await mine(people.engineer)).map((one) => one.number)).toEqual([elsewhere]);
+  });
+
+  it('needs the agent where it is theirs to move, or something new is on it', async () => {
+    const numbers: Record<string, string> = {};
+    for (const status of ['ASSIGNED', 'IN_PROGRESS', 'WAITING_ON_EMPLOYEE', 'ON_HOLD']) {
+      numbers[status] = await raise(status, null);
+      await routeTo(numbers[status], 'MEDIUM');
+      if (status !== 'ASSIGNED') {
+        await moveTo(numbers[status], 'IN_PROGRESS');
+        await moveTo(numbers[status], status);
+      }
+    }
+    const needs = async () =>
+      Object.fromEntries((await mine()).map((one) => [one.status, one.needsAction]));
+
+    expect(await needs()).toEqual({
+      ASSIGNED: true,
+      IN_PROGRESS: true,
+      WAITING_ON_EMPLOYEE: false,
+      ON_HOLD: false,
+    });
+
+    /* The requester answers. */
+    await write(numbers.WAITING_ON_EMPLOYEE, 'Here is the screenshot.', people.officer);
+    expect(await needs()).toMatchObject({ WAITING_ON_EMPLOYEE: true, ON_HOLD: false });
+  });
+
+  it('counts what the agent has not read, notes from an admin included, never their own', async () => {
+    const number = await raise('Outlook', null);
+    await routeTo(number, 'LOW', people.teamLead, 'Try client 5.2 first.');
+    await write(number, 'It happens on my phone too.', people.officer);
+    await write(number, 'Which router?', people.teamLead);
+
+    const [one] = await mine();
+    expect(one.unread).toBe(2);
+
+    const page = (await (
+      await app.send('GET', `/api/support/requests/${number}`, { employeeId: people.teamLead })
+    ).json()) as { messages: { id: string }[] };
+    await app.send(
+      'POST',
+      `/api/support/requests/${number}/read`,
+      { employeeId: people.teamLead },
+      { messageId: page.messages.at(-1)?.id },
+    );
+    expect((await mine())[0].unread).toBe(0);
+  });
+
+  it('is agents only, and somebody whose role has ended has none', async () => {
+    for (const as of [people.officer, people.ceo]) {
+      expect((await askMine(as)).status).toBe(404);
+    }
+
+    await admin.query(
+      `UPDATE support_role SET ended_at = now(), ended_reason = 'REVOKED'
+        WHERE employee_id = $1 AND role = 'AGENT'`,
+      [people.teamLead],
+    );
+    expect((await askMine()).status).toBe(404);
+  });
+});

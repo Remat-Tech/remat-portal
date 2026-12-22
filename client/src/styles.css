@@ -12141,6 +12141,109 @@ a.support-button {
   border-radius: 1.25rem;
 }
 
+/* The Agent Console, #327: the queue on the left and the request open beside it, as the mockup
+   draws them; on a phone, one or the other. */
+.support-agent-console {
+  display: grid;
+  grid-template-columns: 21rem minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.support-queue {
+  padding: 1.5rem 1.1rem 1.25rem;
+}
+
+.support-queue .support-title {
+  margin-bottom: 0.9rem;
+}
+
+.support-queue-filters {
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.support-queue-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.support-queue-row {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sp-card-line);
+  border-radius: 0.9rem;
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  text-decoration: none;
+}
+
+.support-queue-row:hover {
+  border-color: var(--sp-ink-soft);
+}
+
+.support-queue-row.is-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.support-queue-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--sp-ink-soft);
+  font-size: 0.8rem;
+}
+
+.support-queue-row-state {
+  color: var(--sp-ink-soft);
+  font-size: 0.875rem;
+}
+
+.support-queue-row-state.is-waiting {
+  color: var(--sp-gold);
+  font-weight: 600;
+}
+
+.support-queue-open .support-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.support-queue-back {
+  display: none;
+}
+
+.support-queue-none {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+}
+
+.support-queue-none p {
+  margin: 0;
+}
+
+@media (max-width: 56rem) {
+  .support-agent-console {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .support-agent-console.has-open .support-queue,
+  .support-queue-none {
+    display: none;
+  }
+
+  .support-queue-back {
+    display: inline-flex;
+  }
+}
+
 /* What can be done with the request open, and the panel the first of them opens. #326. */
 .support-actions {
   display: flex;

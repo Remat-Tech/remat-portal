@@ -4921,6 +4921,8 @@ export interface SupportViews {
   incoming: boolean;
   /** The Settings tab: request types, priorities and their settings. An admin's. #318. */
   setUp: boolean;
+  /** The requests routed to them. An agent's. #327. */
+  myQueue: boolean;
 }
 
 export async function supportViews(): Promise<SupportViews> {
@@ -5110,6 +5112,23 @@ export async function supportIncoming(): Promise<SupportIncomingQueue> {
   return request<SupportIncomingQueue>('GET', '/api/support/queue/incoming');
 }
 
+/** One request in an agent's queue. #327. */
+export interface SupportQueuedRequest {
+  number: string;
+  title: string;
+  priority: string;
+  status: SupportStatus;
+  /** Messages from anybody else, internal notes included, that they have not read. */
+  unread: number;
+  /** Assigned or In Progress, or waiting on somebody else with something new on it. */
+  needsAction: boolean;
+}
+
+/** The requests routed to the asker, not yet Closed, most urgent then oldest. An agent's. */
+export async function supportMyQueue(): Promise<{ requests: SupportQueuedRequest[] }> {
+  return request<{ requests: SupportQueuedRequest[] }>('GET', '/api/support/queue/mine');
+}
+
 /** Somebody a request could be routed to. #326. */
 export interface SupportAgentToChoose {
   employeeId: string;
@@ -5275,6 +5294,8 @@ export interface SupportRequestPage extends SupportRequestAtAGlance {
   createdAt: string;
   /** Who raised it, by name. */
   requester: string;
+  /** The one they were in as they raised it. */
+  department: string | null;
   /** What the reader is to it. */
   reading: 'REQUESTER' | 'AGENT' | 'ADMIN';
   /** In time order. */

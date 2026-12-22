@@ -348,7 +348,7 @@ function ChatLink({
  * message, where the mockup has it (the user, 21 December 2026). Anybody but the requester is told
  * who they are.
  */
-function Asked({ request }: { request: SupportRequestPage }) {
+export function Asked({ request }: { request: SupportRequestPage }) {
   return (
     <section className="support-asked" aria-labelledby="support-asked">
       <h2 id="support-asked">What's happening</h2>

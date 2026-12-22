@@ -105,6 +105,12 @@ export function supportRoutes({
       '/support/queue/incoming',
       answer((_request, response) => queues.incoming(actorOf(response))),
     );
+
+    /** The requests assigned to the asker, an agent, not yet Closed (TDD 7). #327. */
+    routes.get(
+      '/support/queue/mine',
+      answer(async (_request, response) => ({ requests: await queues.mine(actorOf(response)) })),
+    );
   }
 
   if (routing !== undefined) {
