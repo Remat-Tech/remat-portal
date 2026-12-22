@@ -19,6 +19,7 @@ import { InvalidSupportRequest } from './request.js';
 import type { QueueService } from './queue.service.js';
 import type { RequestService } from './request.service.js';
 import type { RoutingService } from './routing.service.js';
+import type { StatusService } from './status.service.js';
 import type { SetupService } from './setup.service.js';
 
 export interface SupportRoutes {
@@ -34,6 +35,8 @@ export interface SupportRoutes {
   queues?: QueueService;
   /** #326. Routing a request to an agent. An admin's. */
   routing?: RoutingService;
+  /** #328. Moving a request on, and its history. Its agent's, and an admin's. */
+  statuses?: StatusService;
 }
 
 export function supportRoutes({
@@ -43,6 +46,7 @@ export function supportRoutes({
   requests,
   queues,
   routing,
+  statuses,
 }: SupportRoutes): Router {
   const routes = Router();
 
@@ -110,6 +114,24 @@ export function supportRoutes({
     routes.get(
       '/support/queue/mine',
       answer(async (_request, response) => ({ requests: await queues.mine(actorOf(response)) })),
+    );
+  }
+
+  if (statuses !== undefined) {
+    /** Moves it: `{ toStatus, message?, version }` (SRS section 5). Answers with it as it now stands. */
+    routes.post(
+      '/support/requests/:number/status',
+      answer((request, response) =>
+        statuses.move(actorOf(response), paramOf(request, 'number'), request.body),
+      ),
+    );
+
+    /** Every move it has made, who made each and when (SUP 21). #328. */
+    routes.get(
+      '/support/requests/:number/history',
+      answer(async (request, response) => ({
+        changes: await statuses.history(actorOf(response), paramOf(request, 'number')),
+      })),
     );
   }
 

@@ -273,6 +273,7 @@ export function ChatBelow({
   open,
   details,
   unread,
+  version,
   onSignedOut,
 }: {
   number: string;
@@ -281,10 +282,23 @@ export function ChatBelow({
   details: string;
   /** How many of its messages are new, until it has been read here. */
   unread: number;
+  /**
+   * The request's version as the page around it last read it: where it moves on, the chat is read
+   * again, so a message sent with the move shows in it (#328).
+   */
+  version?: number;
   onSignedOut: () => void;
 }) {
   const held = useRequest(number, open, onSignedOut);
   const { request, problem, loading, load } = held;
+  const readAt = useRef(version);
+
+  useEffect(() => {
+    if (version !== readAt.current) {
+      readAt.current = version;
+      load();
+    }
+  }, [version, load]);
   const top = useRef<HTMLDivElement>(null);
   const drawn = open && request !== undefined;
 
@@ -608,7 +622,7 @@ function Closed({
 }
 
 /** "Today · 08:40", "21 Nov · 10:02": the day and the time, as the reader's own browser has them. */
-function momentInWords(iso: string): string {
+export function momentInWords(iso: string): string {
   const at = new Date(iso);
 
   return Number.isNaN(at.getTime())

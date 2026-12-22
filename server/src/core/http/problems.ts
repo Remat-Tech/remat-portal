@@ -481,6 +481,9 @@ const REFUSED_BY_A_RULE: Readonly<Record<string, number>> = {
   SupportLastTypeOnTheForm: 409,
   /** #322. A reply that came after the request was closed. */
   SupportRequestClosed: 409,
+  /** #328, SUP 18. A move the request cannot make from where it stands (TDD 11.1 BAD_MOVE, which
+      says 422; 409 for the reason this table gives). */
+  SupportBadMove: 409,
   /** #326. An agent who has gone away or left since the list was drawn. */
   SupportAgentCannotTake: 409,
   /** #326, SUP 22. Two admins at once: the second is told what the first did. */
