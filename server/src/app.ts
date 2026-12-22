@@ -87,6 +87,8 @@ import type { SupportQueueRepository } from './apps/support/queue.db.js';
 import { QueueService as SupportQueueService } from './apps/support/queue.service.js';
 import type { SupportRoutingRepository } from './apps/support/routing.db.js';
 import { RoutingService as SupportRoutingService } from './apps/support/routing.service.js';
+import type { SupportStatusRepository } from './apps/support/status.db.js';
+import { StatusService as SupportStatusService } from './apps/support/status.service.js';
 import { SupportFiles } from './apps/support/attachment.files.js';
 import { RequestService as SupportRequestService } from './apps/support/request.service.js';
 import type { SupportSetupRepository } from './apps/support/setup.db.js';
@@ -270,6 +272,8 @@ export interface Application {
   supportQueues?: SupportQueueRepository;
   /** #326. Routing requests to agents. Mounted with `supportRequests` and `supportSetup`. */
   supportRouting?: SupportRoutingRepository;
+  /** #328. Moving requests on, and their history. Mounted with `supportRequests`. */
+  supportStatuses?: SupportStatusRepository;
   /** #293. Product lines and products. Optional, so a test app without them has no setup routes. */
   clientsProducts?: ClientsProductRepository;
   /** #276. Clients themselves. Optional, so a test app without them has no client routes. */
@@ -824,6 +828,18 @@ export function buildApp(parts: Application): Express {
   const supportRoles = process.env.NODE_ENV === 'production' ? undefined : parts.supportRoles;
 
   if (supportRoles !== undefined) {
+    const supportRequestService =
+      parts.supportRequests === undefined || parts.supportSetup === undefined
+        ? undefined
+        : new SupportRequestService(
+            parts.guard,
+            supportRoles,
+            parts.supportRequests,
+            parts.supportSetup,
+            /* #324. The same storage and scanner as leave's and clients'. */
+            new SupportFiles(parts.storage, parts.scanner),
+          );
+
     app.use(
       '/api',
       supportRoutes({
@@ -833,17 +849,7 @@ export function buildApp(parts: Application): Express {
           parts.supportSetup === undefined
             ? undefined
             : new SupportSetupService(parts.guard, supportRoles, parts.supportSetup),
-        requests:
-          parts.supportRequests === undefined || parts.supportSetup === undefined
-            ? undefined
-            : new SupportRequestService(
-                parts.guard,
-                supportRoles,
-                parts.supportRequests,
-                parts.supportSetup,
-                /* #324. The same storage and scanner as leave's and clients'. */
-                new SupportFiles(parts.storage, parts.scanner),
-              ),
+        requests: supportRequestService,
         queues:
           parts.supportQueues === undefined
             ? undefined
@@ -860,6 +866,18 @@ export function buildApp(parts: Application): Express {
                 parts.supportRouting,
                 parts.supportSetup,
                 parts.employees,
+              ),
+        statuses:
+          parts.supportStatuses === undefined ||
+          parts.supportRequests === undefined ||
+          supportRequestService === undefined
+            ? undefined
+            : new SupportStatusService(
+                parts.guard,
+                supportRoles,
+                parts.supportRequests,
+                parts.supportStatuses,
+                supportRequestService,
               ),
       }),
     );

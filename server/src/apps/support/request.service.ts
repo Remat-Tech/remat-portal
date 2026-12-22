@@ -167,6 +167,7 @@ export class RequestService {
       createdAt: request.createdAt,
       requester: request.requester,
       department: request.department,
+      version: request.version,
       reading,
       messages: messages.map((one) => ({ ...one, files: filesOn(one.id) })),
     };

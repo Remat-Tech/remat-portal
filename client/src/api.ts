@@ -5296,6 +5296,8 @@ export interface SupportRequestPage extends SupportRequestAtAGlance {
   requester: string;
   /** The one they were in as they raised it. */
   department: string | null;
+  /** As it stands, sent back with a move made from it so the server can tell whether it changed. */
+  version: number;
   /** What the reader is to it. */
   reading: 'REQUESTER' | 'AGENT' | 'ADMIN';
   /** In time order. */
@@ -5309,6 +5311,44 @@ export interface SupportRequestPage extends SupportRequestAtAGlance {
  */
 export async function supportRequestPage(number: string): Promise<SupportRequestPage> {
   return request<SupportRequestPage>('GET', `/api/support/requests/${encodeURIComponent(number)}`);
+}
+
+/**
+ * Moves a request on from its workspace: its agent's, or an admin's (#328). Where it goes to
+ * Waiting on Employee, `message` is what is asked of them, sent as a public reply with the move.
+ * Answers with the request as it now stands.
+ */
+export async function moveSupportRequest(
+  number: string,
+  move: { toStatus: SupportStatus; message?: string; version: number },
+): Promise<SupportRequestPage> {
+  return request<SupportRequestPage>(
+    'POST',
+    `/api/support/requests/${encodeURIComponent(number)}/status`,
+    move,
+  );
+}
+
+/** One move in a request's history. #328. */
+export interface SupportStatusChange {
+  /** Null on the row that raised it. */
+  from: SupportStatus | null;
+  to: SupportStatus;
+  /** Who made it, by name; null where the system did. */
+  by: string | null;
+  as: 'EMPLOYEE' | 'AGENT' | 'ADMIN' | 'SYSTEM';
+  at: string;
+  note: string | null;
+}
+
+/** Every move a request has made, oldest first: for its agent and an admin. #328. */
+export async function supportRequestHistory(number: string): Promise<SupportStatusChange[]> {
+  const { changes } = await request<{ changes: SupportStatusChange[] }>(
+    'GET',
+    `/api/support/requests/${encodeURIComponent(number)}/history`,
+  );
+
+  return changes;
 }
 
 /** The longest a message may be, as the server holds it to (the user, 21 December 2026). */

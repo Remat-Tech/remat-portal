@@ -142,6 +142,8 @@ export interface RequestPage extends RequestAtAGlance {
   requester: string;
   /** The one they were in as they raised it (SUP 03). #327. */
   department: string | null;
+  /** As it stands, so that a move made from it can tell whether it has changed since (SUP 22). #328. */
+  version: number;
   /** What the reader is to it, which decides the words the page uses. */
   reading: ReadingAs;
   /** In time order (SUP 37). */

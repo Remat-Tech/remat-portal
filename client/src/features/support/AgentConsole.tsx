@@ -10,6 +10,7 @@ import {
 import { Notice, type Problem, problemFrom } from '../../problem';
 import { Asked, ChatBelow } from './RequestPage';
 import { StatusBadge, staffName } from './status';
+import { HistoryBelow, WorkButtons } from './WorkOnRequest';
 
 const QUEUE = '#/support/queue';
 
@@ -23,7 +24,7 @@ function queueAddress(number: string): string {
  * user's mockup draws it (the user, 22 December 2026). #327, TDD 7 (My queue).
  *
  * The open one is at `#/support/queue/<number>`, with its chat at `/chat` under that. On a phone it
- * takes the list's place, with the way back. What an agent can do with it comes with #328.
+ * takes the list's place, with the way back. Its buttons and its history are #328's.
  */
 export function AgentConsole({
   number,
@@ -103,6 +104,7 @@ export function AgentConsole({
           number={number}
           chat={chat}
           unread={open?.unread ?? 0}
+          onMoved={load}
           onSignedOut={onSignedOut}
         />
       )}
@@ -231,12 +233,15 @@ function OpenRequest({
   number,
   chat,
   unread,
+  onMoved,
   onSignedOut,
 }: {
   number: string;
   chat: boolean;
   /** As the queue counts it, until the chat has been read here. */
   unread: number;
+  /** It moved on, so the queue is read again. */
+  onMoved: () => void;
   onSignedOut: () => void;
 }) {
   const [request, setRequest] = useState<SupportRequestPage | undefined>(undefined);
@@ -318,12 +323,30 @@ function OpenRequest({
             </div>
           </dl>
 
+          <WorkButtons
+            request={request}
+            onMoved={(now) => {
+              setRequest(now);
+              onMoved();
+            }}
+            onChanged={() => {
+              load();
+              onMoved();
+            }}
+            onSignedOut={onSignedOut}
+          />
           <Asked request={request} />
           <ChatBelow
             number={request.number}
             open={chat}
             details={queueAddress(request.number)}
             unread={unread}
+            version={request.version}
+            onSignedOut={onSignedOut}
+          />
+          <HistoryBelow
+            number={request.number}
+            version={request.version}
             onSignedOut={onSignedOut}
           />
         </>

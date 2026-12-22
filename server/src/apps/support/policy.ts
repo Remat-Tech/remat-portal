@@ -113,6 +113,29 @@ export const supportPolicy = {
   },
 
   /**
+   * Moving a request on from its workspace (SRS section 5, TDD 12.1): its agent and any admin, never
+   * its requester, whatever roles they hold, and refused as quietly as opening it. #328.
+   */
+  moveRequest(
+    actor: Actor,
+    access: SupportAccess,
+    number: string,
+    parties: RequestParties | null,
+  ): Decision {
+    return forItsStaff(actor, access, 'moveRequest', number, parties);
+  },
+
+  /** Its history, every move and who made it (SUP 21): for whoever may move it. #328. */
+  seeHistory(
+    actor: Actor,
+    access: SupportAccess,
+    number: string,
+    parties: RequestParties | null,
+  ): Decision {
+    return forItsStaff(actor, access, 'seeHistory', number, parties);
+  },
+
+  /**
    * Having a file: whoever is shown what it is on (SUP 69). One on an internal note is no more its
    * requester's than the note is (SUP 39, TDD 15). `file` is null where there is none, and either
    * way nothing is said, so a link passed on tells whoever it was passed to nothing. #324.
@@ -270,6 +293,25 @@ function forItsParties(
   return readingAs(actor, access, parties) === null
     ? about.refuse(actor, action, number, 'not their request')
     : about.allow(actor, action, number);
+}
+
+/** Its agent and any admin, not its requester; refused without a word to anybody else. */
+function forItsStaff(
+  actor: Actor,
+  access: SupportAccess,
+  action: string,
+  number: string,
+  parties: RequestParties | null,
+): Decision {
+  if (parties === null) {
+    return about.refuse(actor, action, number, 'no such request');
+  }
+
+  const reading = readingAs(actor, access, parties);
+
+  return reading === 'AGENT' || reading === 'ADMIN'
+    ? about.allow(actor, action, number)
+    : about.refuse(actor, action, number, reading === null ? 'not their request' : 'the requester');
 }
 
 /** A portal System Administrator with an employee record: a person, not the system. */

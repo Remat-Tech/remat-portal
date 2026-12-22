@@ -5,10 +5,12 @@
  * (`support_ticket_moves_by_the_graph`).
  */
 
-import type { Transaction, Updateable } from 'kysely';
+import type { Kysely, Transaction, Updateable } from 'kysely';
 import type { Database } from '../../core/db/index.js';
 import type { SupportTicketTable } from '../../core/db/schema.js';
 import type { Status } from './request.js';
+import { SupportRequestChanged } from './routing.js';
+import { type MoveAsked, STATUS_NAMES, type StatusChange } from './status.js';
 
 /** A request as it stands, locked, so that nobody else changes it until the transaction ends. */
 export interface LockedRequest {
@@ -70,4 +72,79 @@ export async function moveRequest(
       changed_as: as,
     })
     .execute();
+}
+
+/** Database access for moving a request from its page, and for its history. #328. */
+export class SupportStatusRepository {
+  constructor(private readonly db: Kysely<Database>) {}
+
+  /**
+   * Moves the request from the status it was seen at, as long as nobody has changed it since
+   * (SUP 22), with the message asking the employee for something where there is one, all of it or
+   * none of it. Whether the move is one to make is asked of `allowed` on the request as it stands,
+   * locked.
+   */
+  async move(
+    number: string,
+    asked: MoveAsked,
+    by: string,
+    as: 'AGENT' | 'ADMIN',
+    allowed: (from: Status) => void,
+  ): Promise<void> {
+    await this.db.transaction().execute(async (on) => {
+      const request = await lockRequest(on, number);
+
+      if (request.version !== asked.version) {
+        throw new SupportRequestChanged(
+          `This request changed while you had it open, so nothing was changed. It is ${STATUS_NAMES[request.status]} now.`,
+        );
+      }
+      allowed(request.status);
+
+      await moveRequest(on, request, { to: asked.toStatus, by, as, with: {} });
+
+      if (asked.message !== null) {
+        await on
+          .insertInto('support_message')
+          .values({
+            ticket_id: request.id,
+            author_id: by,
+            author_as: as,
+            visibility: 'PUBLIC',
+            body: asked.message,
+          })
+          .execute();
+      }
+    });
+  }
+
+  /** Every move it has made, oldest first, with who made it (SUP 21). */
+  async history(ticketId: string): Promise<StatusChange[]> {
+    const rows = await this.db
+      .selectFrom('support_status_change as sc')
+      .leftJoin('employee as e', 'e.id', 'sc.changed_by')
+      .select([
+        'sc.from_status',
+        'sc.to_status',
+        'sc.changed_as',
+        'sc.changed_at',
+        'sc.note',
+        'e.first_name',
+        'e.last_name',
+      ])
+      .where('sc.ticket_id', '=', ticketId)
+      .orderBy('sc.changed_at')
+      .orderBy('sc.id')
+      .execute();
+
+    /* The columns' checks hold these to what the types say (TDD 4.3). */
+    return rows.map((row) => ({
+      from: row.from_status as Status | null,
+      to: row.to_status as Status,
+      by: row.first_name === null ? null : `${row.first_name} ${row.last_name ?? ''}`,
+      as: row.changed_as as StatusChange['as'],
+      at: row.changed_at,
+      note: row.note,
+    }));
+  }
 }

@@ -237,3 +237,44 @@ describe('the Settings tab', () => {
     );
   });
 });
+
+describe('moving a request on, and its history (#328)', () => {
+  it.each(CASES)(
+    'is for $label only as its agent or an admin, never its requester',
+    ({ actor, holds }) => {
+      for (const action of ['moveRequest', 'seeHistory'] as const) {
+        const may = (requesterId: string, agentId: string | null) =>
+          supportPolicy[action](actor, { holds }, 'SUP-2026-000001', { requesterId, agentId })
+            .allowed;
+        const person = actor.employeeId !== null;
+
+        /* Somebody else's and not theirs to work; one they are the agent of; their own. */
+        expect(may('8', null)).toBe(person && holds.includes('ADMIN'));
+        expect(may('8', '7')).toBe(person && (holds.includes('AGENT') || holds.includes('ADMIN')));
+        expect(may('7', null)).toBe(false);
+        expect(may('7', '9')).toBe(false);
+      }
+    },
+  );
+
+  it('is refused without a word, for a number that is nobody’s as for one that is', () => {
+    const asker = signedInAs('7', { roles: ['EMPLOYEE'], isManager: false });
+
+    for (const action of ['moveRequest', 'seeHistory'] as const) {
+      for (const decision of [
+        supportPolicy[action](asker, { holds: ['ADMIN'] }, 'SUP-2026-000001', null),
+        supportPolicy[action](asker, { holds: ['AGENT'] }, 'SUP-2026-000001', {
+          requesterId: '8',
+          agentId: '9',
+        }),
+        supportPolicy[action](asker, { holds: ['ADMIN'] }, 'SUP-2026-000001', {
+          requesterId: '7',
+          agentId: null,
+        }),
+      ]) {
+        expect(decision.allowed).toBe(false);
+        expect(decision.told).toBeNull();
+      }
+    }
+  });
+});

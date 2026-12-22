@@ -19,6 +19,8 @@ import { SupportQueueRepository } from '../../src/apps/support/queue.db.js';
 import { QueueService } from '../../src/apps/support/queue.service.js';
 import { SupportRoutingRepository } from '../../src/apps/support/routing.db.js';
 import { RoutingService } from '../../src/apps/support/routing.service.js';
+import { SupportStatusRepository } from '../../src/apps/support/status.db.js';
+import { StatusService } from '../../src/apps/support/status.service.js';
 import { SupportRequestRepository } from '../../src/apps/support/request.db.js';
 import { RequestService } from '../../src/apps/support/request.service.js';
 import { SupportSetupRepository } from '../../src/apps/support/setup.db.js';
@@ -75,6 +77,13 @@ export async function startSupportApp(
   const lists = new SupportSetupRepository(db);
   const requests = new SupportRequestRepository(db);
   const employees = new EmployeeRepository(db);
+  const requestService = new RequestService(
+    guard,
+    grants,
+    requests,
+    lists,
+    new SupportFiles(storage, scanner),
+  );
 
   app.use(
     '/api',
@@ -82,13 +91,7 @@ export async function startSupportApp(
       grants,
       roles: new RoleService(guard, grants, employees),
       setup: new SetupService(guard, grants, lists),
-      requests: new RequestService(
-        guard,
-        grants,
-        requests,
-        lists,
-        new SupportFiles(storage, scanner),
-      ),
+      requests: requestService,
       queues: new QueueService(guard, grants, new SupportQueueRepository(db)),
       routing: new RoutingService(
         guard,
@@ -97,6 +100,13 @@ export async function startSupportApp(
         new SupportRoutingRepository(db),
         lists,
         employees,
+      ),
+      statuses: new StatusService(
+        guard,
+        grants,
+        requests,
+        new SupportStatusRepository(db),
+        requestService,
       ),
     }),
   );
