@@ -190,6 +190,16 @@ export const supportPolicy = {
   },
 
   /**
+   * All requests: every request in every status, searched and filtered, for oversight (SRS 13.2).
+   * An admin's, as a person, and refused without a word, as the incoming queue is. #329.
+   */
+  seeAllRequests(actor: Actor, access: SupportAccess): Decision {
+    return actor.employeeId !== null && access.holds.includes('ADMIN')
+      ? about.allow(actor, 'seeAllRequests')
+      : about.refuse(actor, 'seeAllRequests', null, 'not a support admin');
+  },
+
+  /**
    * My queue: the requests assigned to this agent, and nobody else's (SUP 64, TDD 12.1). An agent's,
    * as a person. #327. Refused without a word, as the incoming queue is.
    */

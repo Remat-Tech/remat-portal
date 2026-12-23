@@ -168,6 +168,8 @@ export class RequestService {
       requester: request.requester,
       department: request.department,
       version: request.version,
+      priorityCode: request.priorityCode,
+      agent: request.agent,
       reading,
       messages: messages.map((one) => ({ ...one, files: filesOn(one.id) })),
     };

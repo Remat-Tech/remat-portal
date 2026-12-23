@@ -24,7 +24,8 @@ export function RouteToAgent({
   onChanged,
   onSignedOut,
 }: {
-  request: SupportIncomingRequest;
+  /** Wherever it was opened: Incoming, or All requests (#329). */
+  request: Routable;
   onRouted: (routed: SupportRoutedRequest) => void;
   /** Somebody else changed it first: what the server said they did. */
   onChanged: (what: string) => void;
@@ -67,6 +68,9 @@ export function RouteToAgent({
   );
 }
 
+/** What routing needs of the request. */
+type Routable = Pick<SupportIncomingRequest, 'number' | 'priorityCode' | 'version'>;
+
 type Errors = Partial<Record<'agentId' | 'priority' | 'note', string>>;
 
 /** Who, at what priority, and anything they should know. */
@@ -77,7 +81,7 @@ function Panel({
   onCancel,
   onSignedOut,
 }: {
-  request: SupportIncomingRequest;
+  request: Routable;
   onRouted: (routed: SupportRoutedRequest) => void;
   onChanged: (what: string) => void;
   onCancel: () => void;

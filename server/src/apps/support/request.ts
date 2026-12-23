@@ -137,11 +137,15 @@ export interface RequestPage extends RequestAtAGlance {
   files: Attachment[];
   /** As {@link MyRequest.priority}. */
   priority: string | null;
+  /** Its code, to confirm it when routing from All requests (#329); null where nobody chose one. */
+  priorityCode: string | null;
   createdAt: Date;
   /** Who raised it, by name. */
   requester: string;
   /** The one they were in as they raised it (SUP 03). #327. */
   department: string | null;
+  /** Who has it, by name, or null where nobody has been given it. #329. */
+  agent: string | null;
   /** As it stands, so that a move made from it can tell whether it has changed since (SUP 22). #328. */
   version: number;
   /** What the reader is to it, which decides the words the page uses. */

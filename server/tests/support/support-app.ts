@@ -15,7 +15,10 @@ import { supportRoutes } from '../../src/apps/support/routes.js';
 import { SupportFiles } from '../../src/apps/support/attachment.files.js';
 import type { Scanner } from '../../src/core/scanning/index.js';
 import { SignatureScanner } from '../../src/core/scanning/signature-scanner.js';
-import { SupportQueueRepository } from '../../src/apps/support/queue.db.js';
+import {
+  SupportAllRequestsRepository,
+  SupportQueueRepository,
+} from '../../src/apps/support/queue.db.js';
 import { QueueService } from '../../src/apps/support/queue.service.js';
 import { SupportRoutingRepository } from '../../src/apps/support/routing.db.js';
 import { RoutingService } from '../../src/apps/support/routing.service.js';
@@ -92,7 +95,12 @@ export async function startSupportApp(
       roles: new RoleService(guard, grants, employees),
       setup: new SetupService(guard, grants, lists),
       requests: requestService,
-      queues: new QueueService(guard, grants, new SupportQueueRepository(db)),
+      queues: new QueueService(
+        guard,
+        grants,
+        new SupportQueueRepository(db),
+        new SupportAllRequestsRepository(db),
+      ),
       routing: new RoutingService(
         guard,
         grants,

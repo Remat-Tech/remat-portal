@@ -4,7 +4,8 @@ import type { Actor } from '../../core/auth/actor.js';
 import type { Guard } from '../../core/auth/policy.js';
 import { accessOf } from './access.js';
 import { supportPolicy } from './policy.js';
-import type { SupportQueueRepository } from './queue.db.js';
+import { ALL_PAGE_SIZE, type AllRequests, readAllFilters } from './all.js';
+import type { SupportAllRequestsRepository, SupportQueueRepository } from './queue.db.js';
 import type { IncomingQueue, QueuedRequest } from './queue.js';
 import type { SupportRoleRepository } from './role.db.js';
 
@@ -13,7 +14,23 @@ export class QueueService {
     private readonly guard: Guard,
     private readonly grants: Pick<SupportRoleRepository, 'rolesOf'>,
     private readonly queues: SupportQueueRepository,
+    /** #329. Where All requests is mounted. */
+    private readonly all?: SupportAllRequestsRepository,
   ) {}
+
+  /**
+   * All requests: one page of them, newest first, as the query string narrows them, with how many
+   * match and what each filter can be. An admin's. #329.
+   */
+  async allRequests(actor: Actor, query: Record<string, unknown>): Promise<AllRequests> {
+    this.guard.enforce(supportPolicy.seeAllRequests(actor, await accessOf(actor, this.grants)));
+    const filters = readAllFilters(query);
+    const all = this.all as SupportAllRequestsRepository;
+
+    const [{ requests, total }, choices] = await Promise.all([all.page(filters), all.choices()]);
+
+    return { requests, total, page: filters.page, pageSize: ALL_PAGE_SIZE, choices };
+  }
 
   /** My queue: the requests assigned to this agent, and nobody else's. #327. */
   async mine(actor: Actor): Promise<QueuedRequest[]> {

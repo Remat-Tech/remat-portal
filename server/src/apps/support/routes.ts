@@ -110,6 +110,14 @@ export function supportRoutes({
       answer((_request, response) => queues.incoming(actorOf(response))),
     );
 
+    /** Every request, newest first, searched and filtered by the query string (TDD 11). #329. */
+    routes.get(
+      '/support/requests',
+      answer((request, response) =>
+        queues.allRequests(actorOf(response), request.query as Record<string, unknown>),
+      ),
+    );
+
     /** The requests assigned to the asker, an agent, not yet Closed (TDD 7). #327. */
     routes.get(
       '/support/queue/mine',

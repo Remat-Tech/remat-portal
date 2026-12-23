@@ -4923,6 +4923,8 @@ export interface SupportViews {
   setUp: boolean;
   /** The requests routed to them. An agent's. #327. */
   myQueue: boolean;
+  /** Every request, searched and filtered. An admin's. #329. */
+  allRequests: boolean;
 }
 
 export async function supportViews(): Promise<SupportViews> {
@@ -5112,6 +5114,75 @@ export async function supportIncoming(): Promise<SupportIncomingQueue> {
   return request<SupportIncomingQueue>('GET', '/api/support/queue/incoming');
 }
 
+/** One request in All requests. #329. */
+export interface SupportListedRequest {
+  number: string;
+  title: string;
+  status: SupportStatus;
+  /** Confirmed, else suggested, else null: nobody chose one. */
+  priority: string | null;
+  requester: string;
+  department: string | null;
+  requestType: string;
+  /** Who has it, or null where nobody has been given it. */
+  agent: string | null;
+  createdAt: string;
+  /** New for longer than the unrouted reminder time. */
+  waitingTooLong: boolean;
+  /** Why it is on hold, where it is. */
+  onHoldReason: string | null;
+  /** How many times it has been reopened. */
+  reopened: number;
+}
+
+/** What each filter in All requests can be set to. #329. */
+export interface SupportAllChoices {
+  agents: { employeeId: string; name: string }[];
+  departments: string[];
+  types: { id: string; name: string }[];
+  priorities: { code: string; label: string }[];
+}
+
+/** A page of All requests. #329. */
+export interface SupportAllRequests {
+  requests: SupportListedRequest[];
+  total: number;
+  /** From 1. */
+  page: number;
+  pageSize: number;
+  choices: SupportAllChoices;
+}
+
+/** What All requests is narrowed to; an empty string is not set. #329. */
+export interface SupportAllFilters {
+  q: string;
+  status: string;
+  /** An agent's employee id, or `none` for those not routed yet. */
+  agent: string;
+  department: string;
+  type: string;
+  priority: string;
+  /** `YYYY-MM-DD`. */
+  from: string;
+  to: string;
+}
+
+/** Every request, newest first, one page of them: an admin's; not found for anybody else. #329. */
+export async function supportAllRequests(
+  filters: SupportAllFilters,
+  page: number,
+): Promise<SupportAllRequests> {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) {
+    if (value.trim() !== '') {
+      query.set(name, value);
+    }
+  }
+  query.set('page', String(page));
+
+  return request<SupportAllRequests>('GET', `/api/support/requests?${query.toString()}`);
+}
+
 /** One request in an agent's queue. #327. */
 export interface SupportQueuedRequest {
   number: string;
@@ -5296,6 +5367,10 @@ export interface SupportRequestPage extends SupportRequestAtAGlance {
   requester: string;
   /** The one they were in as they raised it. */
   department: string | null;
+  /** Its priority's code, to confirm it when routing; null where nobody chose one. #329. */
+  priorityCode: string | null;
+  /** Who has it, by name, or null where nobody has been given it. #329. */
+  agent: string | null;
   /** As it stands, sent back with a move made from it so the server can tell whether it changed. */
   version: number;
   /** What the reader is to it. */

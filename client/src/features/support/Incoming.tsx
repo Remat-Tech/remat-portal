@@ -15,8 +15,8 @@ import { ChatBelow } from './RequestPage';
 import { RouteToAgent } from './RouteToAgent';
 import { StatusBadge } from './status';
 
-/** How many are listed at a time (the user, 21 December 2026). */
-const PAGE_SIZE = 20;
+/** How many are listed at a time (the user, 21 December 2026); All requests too (#329). */
+export const PAGE_SIZE = 20;
 
 /** The incoming queue as the console holds it: its tab shows the count, and its panel the rest. */
 export interface IncomingState {
@@ -192,11 +192,12 @@ export function Incoming({
 }
 
 /** The way from page to page, as the audit log's. Only where there is more than one. */
-function Pager({
+export function Pager({
   page,
   total,
   onPage,
 }: {
+  /** From 0. */
   page: number;
   total: number;
   onPage: (page: number) => void;

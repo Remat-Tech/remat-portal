@@ -12565,6 +12565,39 @@ a.support-button {
   transform: rotate(90deg);
 }
 
+/* All requests: the search, the Filters button, and the panel it opens. #329. */
+.support-all-tools {
+  justify-content: flex-start;
+}
+
+.support-all-tools .support-search {
+  flex: 1 1 20rem;
+}
+
+.support-filter.is-set {
+  border-color: var(--sp-ink);
+  color: var(--sp-ink);
+}
+
+.support-all-filters {
+  margin-bottom: 1rem;
+}
+
+.support-all-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.9rem 1rem;
+}
+
+.support-all-fields .support-field-label {
+  display: block;
+  margin: 0 0 0.35rem;
+}
+
+.support-all-filters .support-actions {
+  margin-top: 1rem;
+}
+
 /* An open request's buttons, and the history under its chat. #328. */
 .support-work {
   margin-bottom: 1.1rem;

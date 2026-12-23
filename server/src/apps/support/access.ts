@@ -24,6 +24,8 @@ export interface SupportViews {
   setUp: boolean;
   /** The requests assigned to them. An agent's. #327. */
   myQueue: boolean;
+  /** Every request, searched and filtered. An admin's. #329. */
+  allRequests: boolean;
 }
 
 export function viewsOf(actor: Actor, access: SupportAccess): SupportViews {
@@ -32,6 +34,7 @@ export function viewsOf(actor: Actor, access: SupportAccess): SupportViews {
     incoming: supportPolicy.workIncoming(actor, access).allowed,
     setUp: supportPolicy.setUp(actor, access).allowed,
     myQueue: supportPolicy.workOwnQueue(actor, access).allowed,
+    allRequests: supportPolicy.seeAllRequests(actor, access).allowed,
   };
 }
 

@@ -1,4 +1,5 @@
 import type { SupportViews } from '../../api';
+import { AllRequests, useAllRequests } from './AllRequests';
 import { Incoming, useIncoming } from './Incoming';
 import { RolesView } from './RolesView';
 import { SettingsView } from './SettingsView';
@@ -8,8 +9,8 @@ import type { SupportView } from './SupportPage';
  * The Admin Console, from the user's mockups: a row of tabs over the panel that holds the one
  * open. #317.
  *
- * Only the tabs that work are drawn (the user, 10 December 2026): Incoming and Settings (#318) for
- * an admin, and Roles at the end of the row for a portal System Administrator, who sees only that one if they are not
+ * Only the tabs that work are drawn (the user, 10 December 2026): Incoming, All requests (#329)
+ * and Settings (#318) for an admin, and Roles at the end of the row for a portal System Administrator, who sees only that one if they are not
  * an admin too. The mockups' other tabs come with their own issues.
  */
 export function AdminConsole({
@@ -29,6 +30,10 @@ export function AdminConsole({
 }) {
   const incoming = useIncoming(views.incoming, `${showing}/${detail ?? ''}`, onSignedOut);
   const unrouted = incoming.queue?.unrouted ?? 0;
+  const all = useAllRequests(
+    views.allRequests && showing === 'all' && detail === undefined,
+    onSignedOut,
+  );
 
   return (
     <>
@@ -38,6 +43,7 @@ export function AdminConsole({
         aria-label="Admin console"
         onClick={() => {
           incoming.setRouted(undefined);
+          all.setRouted(undefined);
         }}
       >
         {views.incoming ? (
@@ -49,6 +55,11 @@ export function AdminConsole({
                 <span className="visually-hidden"> to route</span>
               </span>
             )}
+          </a>
+        ) : null}
+        {views.allRequests ? (
+          <a href="#/support/all" aria-current={showing === 'all' ? 'page' : undefined}>
+            All requests
           </a>
         ) : null}
         {views.setUp ? (
@@ -68,6 +79,8 @@ export function AdminConsole({
           <RolesView onSignedOut={onSignedOut} />
         ) : showing === 'settings' ? (
           <SettingsView onSignedOut={onSignedOut} />
+        ) : showing === 'all' ? (
+          <AllRequests all={all} number={detail} chat={part === 'chat'} onSignedOut={onSignedOut} />
         ) : (
           <Incoming
             incoming={incoming}
