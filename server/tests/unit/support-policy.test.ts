@@ -278,3 +278,12 @@ describe('moving a request on, and its history (#328)', () => {
     }
   });
 });
+
+describe('all requests (#329)', () => {
+  it.each(CASES)('is for $label only as an admin', ({ actor, holds }) => {
+    expect(supportPolicy.seeAllRequests(actor, { holds }).allowed).toBe(
+      actor.employeeId !== null && holds.includes('ADMIN'),
+    );
+    expect(supportPolicy.seeAllRequests(actor, { holds }).told).toBeNull();
+  });
+});

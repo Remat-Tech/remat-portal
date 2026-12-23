@@ -18,7 +18,7 @@ import { PhotoRepository } from './apps/directory/photo.db.js';
 import { ClientsRoleRepository } from './apps/clients/role.db.js';
 import { SupportRoleRepository } from './apps/support/role.db.js';
 import { SupportSetupRepository } from './apps/support/setup.db.js';
-import { SupportQueueRepository } from './apps/support/queue.db.js';
+import { SupportAllRequestsRepository, SupportQueueRepository } from './apps/support/queue.db.js';
 import { SupportRoutingRepository } from './apps/support/routing.db.js';
 import { SupportStatusRepository } from './apps/support/status.db.js';
 import { SupportRequestRepository } from './apps/support/request.db.js';
@@ -401,6 +401,7 @@ const app = buildApp({
   supportSetup: new SupportSetupRepository(db),
   supportRequests: new SupportRequestRepository(db),
   supportQueues: new SupportQueueRepository(db),
+  supportAllRequests: new SupportAllRequestsRepository(db),
   supportRouting: new SupportRoutingRepository(db),
   supportStatuses: new SupportStatusRepository(db),
   /** #293. */

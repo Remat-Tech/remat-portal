@@ -83,7 +83,10 @@ import type { SupportRoleRepository } from './apps/support/role.db.js';
 import { RoleService as SupportRoleService } from './apps/support/role.service.js';
 import { supportRoutes } from './apps/support/routes.js';
 import type { SupportRequestRepository } from './apps/support/request.db.js';
-import type { SupportQueueRepository } from './apps/support/queue.db.js';
+import type {
+  SupportAllRequestsRepository,
+  SupportQueueRepository,
+} from './apps/support/queue.db.js';
 import { QueueService as SupportQueueService } from './apps/support/queue.service.js';
 import type { SupportRoutingRepository } from './apps/support/routing.db.js';
 import { RoutingService as SupportRoutingService } from './apps/support/routing.service.js';
@@ -270,6 +273,8 @@ export interface Application {
   supportRequests?: SupportRequestRepository;
   /** #325. The queues requests are worked from. */
   supportQueues?: SupportQueueRepository;
+  /** #329. All requests, searched and filtered. Mounted with `supportQueues`. */
+  supportAllRequests?: SupportAllRequestsRepository;
   /** #326. Routing requests to agents. Mounted with `supportRequests` and `supportSetup`. */
   supportRouting?: SupportRoutingRepository;
   /** #328. Moving requests on, and their history. Mounted with `supportRequests`. */
@@ -853,7 +858,12 @@ export function buildApp(parts: Application): Express {
         queues:
           parts.supportQueues === undefined
             ? undefined
-            : new SupportQueueService(parts.guard, supportRoles, parts.supportQueues),
+            : new SupportQueueService(
+                parts.guard,
+                supportRoles,
+                parts.supportQueues,
+                parts.supportAllRequests,
+              ),
         routing:
           parts.supportRouting === undefined ||
           parts.supportRequests === undefined ||

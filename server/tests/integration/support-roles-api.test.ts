@@ -90,6 +90,7 @@ describe('what support shows somebody', () => {
       incoming: false,
       setUp: false,
       myQueue: false,
+      allRequests: false,
     });
   });
 
@@ -101,6 +102,7 @@ describe('what support shows somebody', () => {
       incoming: false,
       setUp: false,
       myQueue: false,
+      allRequests: false,
     });
   });
 
@@ -116,6 +118,7 @@ describe('what support shows somebody', () => {
       incoming: true,
       setUp: true,
       myQueue: false,
+      allRequests: true,
     });
   });
 

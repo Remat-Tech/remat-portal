@@ -17,7 +17,7 @@ import { type Console, SupportBar } from './SupportBar';
 
 /** What Support is showing. */
 export type SupportView =
-  'mine' | 'new' | 'submitted' | 'requests' | 'incoming' | 'settings' | 'roles' | 'queue';
+  'mine' | 'new' | 'submitted' | 'requests' | 'incoming' | 'all' | 'settings' | 'roles' | 'queue';
 
 /**
  * Support, the portal's requests to IT. #317, drawn from the user's mockups.
@@ -84,6 +84,7 @@ export function SupportPage({
     asked === 'submitted' ||
     asked === 'requests' ||
     (asked === 'incoming' && views?.incoming === true) ||
+    (asked === 'all' && views?.allRequests === true) ||
     (asked === 'settings' && views?.setUp === true) ||
     (asked === 'roles' && views?.manageRoles === true) ||
     (asked === 'queue' && views?.myQueue === true)

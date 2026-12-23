@@ -133,6 +133,7 @@ export class SupportRequestRepository {
       .innerJoin('employee as e', 'e.id', 't.requester_id')
       .innerJoin('support_priority as confirmed', 'confirmed.code', 't.priority')
       .leftJoin('support_priority as suggested', 'suggested.code', 't.priority_suggested')
+      .leftJoin('employee as ag', 'ag.id', 't.assigned_agent_id')
       .select([
         't.id',
         't.number',
@@ -145,6 +146,10 @@ export class SupportRequestRepository {
         't.created_at',
         't.requester_department',
         't.version',
+        't.priority',
+        't.priority_suggested',
+        'ag.first_name as agent_first_name',
+        'ag.last_name as agent_last_name',
         'rt.name as request_type',
         'confirmed.label as confirmed_label',
         'suggested.label as suggested_label',
@@ -171,6 +176,13 @@ export class SupportRequestRepository {
           requester: `${row.first_name} ${row.last_name}`,
           department: row.requester_department,
           version: row.version,
+          /* Unconfirmed, it is the one suggested, as Incoming has it. */
+          priorityCode:
+            row.priority_confirmed || row.priority_suggested !== null ? row.priority : null,
+          agent:
+            row.agent_first_name === null
+              ? null
+              : `${row.agent_first_name} ${row.agent_last_name ?? ''}`,
         };
   }
 
